@@ -1,0 +1,383 @@
+// Popsync - lobby + sync server
+// Rooms live in memory. Each client keeps a per-tab clientId (sessionStorage)
+// so a page refresh rejoins with the same identity and role.
+
+const express = require('express');
+const http = require('http');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { Server } = require('socket.io');
+const mediaCache = require('./media-cache');
+
+const PORT = process.env.PORT || 3000;
+const RECONNECT_GRACE_MS = 30_000; // keep a disconnected member's seat this long
+const MAX_CHAT = 5000;
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server);
+
+const PUBLIC = path.join(__dirname, 'public');
+app.get('/app', (_req, res) => res.sendFile(path.join(PUBLIC, 'app.html')));
+// short invite links: /join/ABC123
+app.get('/join/:code', (req, res) =>
+  res.redirect(`/app?room=${encodeURIComponent(String(req.params.code).toUpperCase().slice(0, 6))}`));
+app.use(express.static(PUBLIC));
+
+// Free open movies, served from a local cache (see media-cache.js)
+require('./public/catalog.js');
+const FILMS = new Map(globalThis.POPSYNC_CATALOG.map((f) => [f.id, f]));
+const MEDIA_TYPES = { webm: 'video/webm', mov: 'video/quicktime' };
+app.get('/media/:id/:variant', mediaCache.serve((req) => {
+  const film = FILMS.get(req.params.id);
+  const type = MEDIA_TYPES[req.params.variant];
+  if (!film || !type) return null;
+  return { key: `${film.id}.${req.params.variant}`, url: film.source[req.params.variant], type };
+}));
+
+const PLATFORMS = new Set(['jiohotstar', 'netflix', 'prime', 'youtube', 'zee5', 'sonyliv', 'other']);
+// accepts http(s) links, or our own cached free-movie paths
+const httpUrl = (u) => {
+  u = String(u || '');
+  if (/^\/media\/[a-z]+\/(webm|mov)$/.test(u)) return u;
+  return /^https?:\/\//i.test(u) ? u.slice(0, 2000) : null;
+};
+
+/** @type {Map<string, any>} */
+const rooms = new Map();
+
+function newRoomCode() {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
+  let code;
+  do {
+    code = Array.from(crypto.randomBytes(6), (b) => alphabet[b % alphabet.length]).join('');
+  } while (rooms.has(code));
+  return code;
+}
+
+function cleanName(name) {
+  return String(name || '').trim().slice(0, 30) || 'Guest';
+}
+
+function currentPosition(pb) {
+  return pb.playing ? pb.position + ((Date.now() - pb.updatedAt) / 1000) * pb.rate : pb.position;
+}
+
+function canControl(room, clientId) {
+  return clientId === room.hostId || room.controlMode === 'public' || room.controllers.has(clientId);
+}
+
+function publicRoom(room) {
+  return {
+    code: room.code,
+    hostId: room.hostId,
+    controlMode: room.controlMode,
+    controllers: [...room.controllers],
+    members: [...room.members.values()].map((m) => ({ id: m.id, name: m.name, online: m.online })),
+    media: room.media,
+    screen: room.screen, // { sharerId, name, startedAt } while someone is sharing their screen
+    ready: [...room.ready], // platform mode: who is ready at the start line
+  };
+}
+
+function playbackPayload(room, extra = {}) {
+  const pb = room.playback;
+  return {
+    playing: pb.playing,
+    position: currentPosition(pb),
+    serverTime: Date.now(),
+    rate: pb.rate,
+    ...extra,
+  };
+}
+
+function pushChat(room, msg) {
+  const full = { id: crypto.randomUUID(), time: Date.now(), ...msg };
+  room.chat.push(full);
+  if (room.chat.length > MAX_CHAT) room.chat.shift();
+  io.to(room.code).emit('chat:message', full);
+}
+
+function system(room, text) {
+  pushChat(room, { type: 'system', text });
+}
+
+function broadcastRoom(room) {
+  io.to(room.code).emit('room:update', publicRoom(room));
+}
+
+function fmt(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600);
+  const m = Math.floor((sec % 3600) / 60);
+  const s = sec % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(s).padStart(2, '0');
+}
+
+function removeMember(room, clientId) {
+  const m = room.members.get(clientId);
+  if (!m) return;
+  room.members.delete(clientId);
+  room.controllers.delete(clientId);
+  room.ready.delete(clientId);
+  if (room.screen && room.screen.sharerId === clientId) room.screen = null;
+  if (room.members.size === 0) {
+    rooms.delete(room.code);
+    return;
+  }
+  system(room, `${m.name} left`);
+  if (room.hostId === clientId) {
+    const next = [...room.members.values()].find((x) => x.online) || [...room.members.values()][0];
+    room.hostId = next.id;
+    system(room, `${next.name} is now the host`);
+  }
+  broadcastRoom(room);
+}
+
+io.on('connection', (socket) => {
+  let room = null;
+  let clientId = null;
+
+  const me = () => (room ? room.members.get(clientId) : null);
+  const isHost = () => room && room.hostId === clientId;
+
+  function enter(r, id, name, ack) {
+    room = r;
+    clientId = id;
+    let member = r.members.get(id);
+    const rejoin = !!member;
+    if (member) {
+      clearTimeout(member.leaveTimer);
+      member.online = true;
+      member.socketId = socket.id;
+      member.name = name;
+    } else {
+      member = { id, name, online: true, socketId: socket.id, leaveTimer: null };
+      r.members.set(id, member);
+    }
+    socket.join(r.code);
+    ack({
+      ok: true,
+      clientId: id,
+      room: publicRoom(r),
+      playback: playbackPayload(r),
+      chat: r.chat,
+    });
+    if (!rejoin) system(r, `${name} joined`);
+    broadcastRoom(r);
+  }
+
+  // Clock sync: client measures round trip and offset against server time.
+  socket.on('time:ping', (_, ack) => typeof ack === 'function' && ack(Date.now()));
+
+  socket.on('room:create', ({ name, clientId: id } = {}, ack) => {
+    if (typeof ack !== 'function') return;
+    const code = newRoomCode();
+    const r = {
+      code,
+      hostId: String(id),
+      controlMode: 'private',
+      controllers: new Set(),
+      members: new Map(),
+      media: null,
+      screen: null,
+      ready: new Set(),
+      playback: { playing: false, position: 0, updatedAt: Date.now(), rate: 1 },
+      chat: [],
+    };
+    rooms.set(code, r);
+    enter(r, String(id), cleanName(name), ack);
+  });
+
+  socket.on('room:join', ({ code, name, clientId: id } = {}, ack) => {
+    if (typeof ack !== 'function') return;
+    const r = rooms.get(String(code || '').toUpperCase().trim());
+    if (!r) return ack({ ok: false, error: 'Room not found. Check the code.' });
+    enter(r, String(id), cleanName(name), ack);
+  });
+
+  // Host chooses what everyone watches.
+  socket.on('media:set', (media = {}) => {
+    if (!room || !isHost()) return;
+    const type = ['url', 'file', 'platform'].includes(media.type) ? media.type : 'file';
+    const platform = type === 'platform' ? (PLATFORMS.has(media.platform) ? media.platform : 'other') : null;
+    const url = type === 'file' ? null : httpUrl(media.url);
+    if (type === 'url' && !url) return;
+    room.media = {
+      type,
+      platform,
+      url,
+      alt: type === 'url' ? httpUrl(media.alt) : null,
+      poster: httpUrl(media.poster),
+      title: String(media.title || '').slice(0, 200),
+      duration: Number(media.duration) || null,
+    };
+    room.ready.clear();
+    room.playback = { playing: false, position: 0, updatedAt: Date.now(), rate: 1 };
+    system(room, `${me().name} picked "${room.media.title || 'a video'}"`);
+    broadcastRoom(room);
+    io.to(room.code).emit('playback:state', playbackPayload(room, { action: 'load' }));
+  });
+
+  // Duration reported after metadata loads (file mode: host's copy is the reference).
+  socket.on('media:duration', (duration) => {
+    if (!room || !isHost() || !room.media) return;
+    room.media.duration = Number(duration) || null;
+    broadcastRoom(room);
+  });
+
+  socket.on('playback:update', ({ action, position } = {}) => {
+    if (!room || !canControl(room, clientId)) return;
+    const pb = room.playback;
+    const pos = Number.isFinite(position) ? Math.max(0, position) : currentPosition(pb);
+    if (action === 'play') {
+      pb.playing = true;
+    } else if (action === 'pause') {
+      pb.playing = false;
+    } else if (action !== 'seek') {
+      return;
+    }
+    pb.position = pos;
+    pb.updatedAt = Date.now();
+    const by = me().name;
+    io.to(room.code).emit('playback:state', playbackPayload(room, { action, by }));
+    if (action !== 'seek') system(room, `${by} ${action === 'play' ? 'played' : 'paused'} at ${fmt(pos)}`);
+    else system(room, `${by} jumped to ${fmt(pos)}`);
+  });
+
+  // Lets a member re-fetch authoritative state (e.g. after a long buffer).
+  socket.on('playback:get', (_, ack) => {
+    if (room && typeof ack === 'function') ack(playbackPayload(room));
+  });
+
+  // ---------- platform mode (JioHotstar, Netflix…): everyone uses their own app ----------
+  socket.on('platform:ready', (isReady) => {
+    if (!room || !room.media || room.media.type !== 'platform') return;
+    if (isReady) room.ready.add(clientId);
+    else room.ready.delete(clientId);
+    broadcastRoom(room);
+  });
+
+  // A cue is a shared moment: "press play at <time>", "pause now", "go to 45:12".
+  socket.on('cue', ({ kind, position } = {}) => {
+    if (!room || !room.media || room.media.type !== 'platform' || !canControl(room, clientId)) return;
+    if (!['play', 'pause', 'seek'].includes(kind)) return;
+    const pb = room.playback;
+    const pos = Number.isFinite(position) ? Math.max(0, position) : Math.max(0, currentPosition(pb));
+    const at = Date.now() + (kind === 'play' ? 5000 : 0); // 5 second countdown before play
+    pb.position = pos;
+    pb.playing = kind === 'play';
+    pb.updatedAt = at;
+    if (kind !== 'pause') room.ready.clear();
+    const by = me().name;
+    io.to(room.code).emit('cue', { kind, at, position: pos, by, serverTime: Date.now() });
+    io.to(room.code).emit('playback:state', playbackPayload(room));
+    system(room, kind === 'play' ? `${by} started the countdown at ${fmt(pos)}`
+      : kind === 'pause' ? `${by} asked everyone to pause at ${fmt(pos)}`
+      : `${by} asked everyone to go to ${fmt(pos)}`);
+    broadcastRoom(room);
+  });
+
+  // ---------- live screen sharing (WebRTC; server only relays signaling) ----------
+  socket.on('screen:start', (_, ack) => {
+    if (typeof ack !== 'function') return;
+    if (!room) return ack({ ok: false, error: 'Not in a room' });
+    if (!canControl(room, clientId)) return ack({ ok: false, error: '🔒 Ask the host for control to share your screen' });
+    room.screen = { sharerId: clientId, name: me().name, startedAt: Date.now() };
+    // pause the synced movie while a screen is live
+    if (room.playback.playing) {
+      room.playback.position = currentPosition(room.playback);
+      room.playback.playing = false;
+      room.playback.updatedAt = Date.now();
+      io.to(room.code).emit('playback:state', playbackPayload(room));
+    }
+    system(room, `${me().name} started sharing their screen`);
+    broadcastRoom(room);
+    ack({ ok: true, screen: room.screen });
+  });
+
+  socket.on('screen:stop', () => {
+    if (!room || !room.screen) return;
+    if (room.screen.sharerId !== clientId && !isHost()) return;
+    system(room, `${room.screen.name} stopped sharing`);
+    room.screen = null;
+    broadcastRoom(room);
+  });
+
+  socket.on('rtc:signal', ({ to, data } = {}) => {
+    if (!room || !data) return;
+    const target = room.members.get(to);
+    if (target && target.online) io.to(target.socketId).emit('rtc:signal', { from: clientId, data });
+  });
+
+  socket.on('chat:send', (text) => {
+    if (!room) return;
+    text = String(text || '').trim().slice(0, 1000);
+    if (!text) return;
+    pushChat(room, { type: 'user', from: me().name, fromId: clientId, text });
+  });
+
+  socket.on('control:mode', (mode) => {
+    if (!room || !isHost()) return;
+    room.controlMode = mode === 'public' ? 'public' : 'private';
+    system(room, `Controls are now ${room.controlMode === 'public' ? 'open to everyone' : 'host only'}`);
+    broadcastRoom(room);
+  });
+
+  socket.on('control:grant', ({ userId, allow } = {}) => {
+    if (!room || !isHost() || !room.members.has(userId)) return;
+    if (allow) room.controllers.add(userId);
+    else room.controllers.delete(userId);
+    const name = room.members.get(userId).name;
+    system(room, allow ? `${name} can now control playback` : `${name} can no longer control playback`);
+    broadcastRoom(room);
+  });
+
+  socket.on('host:transfer', (userId) => {
+    if (!room || !isHost() || !room.members.has(userId)) return;
+    room.hostId = userId;
+    system(room, `${room.members.get(userId).name} is now the host`);
+    broadcastRoom(room);
+  });
+
+  socket.on('member:kick', (userId) => {
+    if (!room || !isHost() || userId === clientId) return;
+    const m = room.members.get(userId);
+    if (!m) return;
+    io.to(m.socketId).emit('room:kicked');
+    io.sockets.sockets.get(m.socketId)?.leave(room.code);
+    removeMember(room, userId);
+  });
+
+  socket.on('room:leave', () => {
+    if (!room) return;
+    socket.leave(room.code);
+    removeMember(room, clientId);
+    room = null;
+  });
+
+  socket.on('disconnect', () => {
+    const m = me();
+    if (!m || m.socketId !== socket.id) return;
+    m.online = false;
+    if (room.screen && room.screen.sharerId === m.id) {
+      system(room, `${m.name} stopped sharing`);
+      room.screen = null;
+    }
+    broadcastRoom(room);
+    const r = room;
+    m.leaveTimer = setTimeout(() => removeMember(r, m.id), RECONNECT_GRACE_MS);
+  });
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`\nPopsync running:`);
+  console.log(`  This computer:  http://localhost:${PORT}`);
+  for (const nets of Object.values(os.networkInterfaces())) {
+    for (const n of nets || []) {
+      if (n.family === 'IPv4' && !n.internal) console.log(`  Phones on Wi-Fi: http://${n.address}:${PORT}`);
+    }
+  }
+  console.log('');
+});

@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0a0b" />
+  <title>Popsync</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='7' fill='%23111113'/><path d='M10 7.8v8.4l6.6-4.2z' fill='%23fff'/></svg>" />
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- ============ HOME ============ -->
+  <section id="home" class="screen">
+    <div class="home-top">
+      <a href="/" class="wordmark"><svg class="mark"><use href="icons.svg#mark" /></svg>Popsync</a>
+      <button class="theme-toggle" data-theme-toggle aria-label="Switch light / dark theme">
+        <svg class="i sun"><use href="icons.svg#sun" /></svg><svg class="i moon"><use href="icons.svg#moon" /></svg>
+      </button>
+    </div>
+    <div class="window home-card">
+      <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><span class="title">New watch party</span></div>
+      <div class="home-body">
+        <h1>Start a watch party</h1>
+        <p class="sub">Same film, your own screens, in sync.</p>
+
+        <label class="field">
+          <span>Your name</span>
+          <input id="nameInput" maxlength="30" placeholder="e.g. Aadi" autocomplete="nickname" />
+        </label>
+        <button id="createBtn" class="btn primary lg block">Create a room</button>
+
+        <div class="divider"><span>or join one</span></div>
+
+        <div class="row">
+          <input id="codeInput" maxlength="6" placeholder="Room code" autocapitalize="characters" />
+          <button id="joinBtn" class="btn">Join</button>
+        </div>
+        <p id="homeError" class="error"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ROOM ============ -->
+  <section id="room" class="screen hidden">
+    <header class="topbar">
+      <a href="/" class="wordmark brand"><svg class="mark"><use href="icons.svg#mark" /></svg><span>Popsync</span></a>
+      <div class="room-id"><span>Room</span><strong id="roomCode">------</strong></div>
+      <div class="top-actions">
+        <button class="theme-toggle" data-theme-toggle aria-label="Switch light / dark theme">
+          <svg class="i sun"><use href="icons.svg#sun" /></svg><svg class="i moon"><use href="icons.svg#moon" /></svg>
+        </button>
+        <button id="inviteBtn" class="btn sm primary"><svg class="i"><use href="icons.svg#plus" /></svg>Invite</button>
+        <button id="leaveBtn" class="btn sm ghost">Leave</button>
+      </div>
+    </header>
+
+    <div class="layout">
+      <!-- Player -->
+      <div id="playerWrap" class="player-wrap">
+        <div class="video-box">
+          <video id="video" playsinline webkit-playsinline preload="auto"></video>
+          <video id="screenVideo" class="hidden" playsinline webkit-playsinline autoplay></video>
+          <div id="liveBadge" class="live-badge hidden"><i></i>Live</div>
+
+          <div id="platformStage" class="platform-stage hidden">
+            <div class="stage-inner">
+              <span id="stagePlatform" class="stage-platform">JioHotstar</span>
+              <h2 id="stageTitle">Movie</h2>
+              <p class="stage-clock"><span>Room time</span><strong id="hostClock">0:00</strong><span id="clockState">Paused</span></p>
+              <p class="stage-hint">Everyone plays it in their own app. Popsync counts you in together.</p>
+            </div>
+          </div>
+
+          <div id="emptyState" class="video-overlay">
+            <p id="emptyText">Waiting for the host to pick something to watch</p>
+          </div>
+          <button id="tapOverlay" class="video-overlay tap hidden">
+            <span class="tap-btn"><svg class="i"><use href="icons.svg#play" /></svg></span>
+            <span>Tap to join playback</span>
+          </button>
+          <div id="toast" class="toast hidden"></div>
+          <div id="notifs" class="notifs" aria-live="polite"></div>
+        </div>
+
+        <div id="controls" class="controls">
+          <input id="seek" type="range" min="0" max="0" step="0.1" value="0" aria-label="Seek" />
+          <div class="controls-row">
+            <button id="backBtn" class="ctl" title="Back 10 seconds" aria-label="Back 10 seconds"><svg class="i"><use href="icons.svg#back" /></svg></button>
+            <button id="playBtn" class="ctl play" title="Play / pause" aria-label="Play or pause"><svg class="i"><use href="icons.svg#play" /></svg></button>
+            <button id="fwdBtn" class="ctl" title="Forward 10 seconds" aria-label="Forward 10 seconds"><svg class="i"><use href="icons.svg#fwd" /></svg></button>
+            <span id="timeLabel" class="time">0:00 / 0:00</span>
+            <span id="lockLabel" class="lock hidden" title="Only people with control can play or pause"><svg class="i"><use href="icons.svg#lock" /></svg>View only</span>
+            <span class="spacer"></span>
+            <button id="muteBtn" class="ctl" title="Mute (only you)" aria-label="Mute"><svg class="i"><use href="icons.svg#volume" /></svg></button>
+            <input id="volume" type="range" min="0" max="1" step="0.05" value="1" title="Your volume" aria-label="Volume" />
+            <button id="fitBtn" class="ctl text" title="Screen fit (only you)">Fit</button>
+            <button id="subsBtn" class="ctl text" title="Load subtitles (only you)">CC</button>
+            <button id="chatToggle" class="ctl chat-toggle on" title="Hide chat" aria-label="Show or hide chat"><svg class="i"><use href="icons.svg#chat" /></svg><span id="chatBadge" class="ctl-badge hidden">0</span></button>
+            <button id="fsBtn" class="ctl" title="Fullscreen" aria-label="Fullscreen"><svg class="i"><use href="icons.svg#expand" /></svg></button>
+          </div>
+        </div>
+        <input id="subsInput" type="file" accept=".vtt,.srt,text/vtt" class="hidden" />
+      </div>
+
+      <!-- Side panel -->
+      <aside class="panel">
+        <div class="panel-scroll">
+          <!-- Host: choose what to watch -->
+          <div id="hostSource" class="block hidden">
+            <div class="block-head">
+              <h3>What are we watching?</h3>
+              <button id="toggleSource" class="link hidden">Change</button>
+            </div>
+            <div id="hostSourceBody">
+              <div class="seg" id="sourceTabs">
+                <button data-src="free" class="on">Free films</button>
+                <button data-src="platform">Streaming</button>
+                <button data-src="file">File</button>
+                <button data-src="link">Link</button>
+              </div>
+
+              <div data-pane="free" class="pane">
+                <div id="freeGrid" class="free-grid"></div>
+                <p class="hint">Open films by the Blender Foundation. One click and everyone streams them in sync.</p>
+              </div>
+
+              <div data-pane="platform" class="pane hidden">
+                <div id="platformChips" class="chips"></div>
+                <input id="platTitle" maxlength="120" placeholder="Title of the film or show" />
+                <input id="platUrl" placeholder="Link to it (optional)" />
+                <button id="platSet" class="btn primary block">Start streaming party</button>
+                <p class="hint">Everyone opens it on their own account. Popsync handles the countdown and pause signals.</p>
+              </div>
+
+              <div data-pane="file" class="pane hidden">
+                <label class="btn primary block file-btn">
+                  <svg class="i"><use href="icons.svg#file" /></svg>Choose a video file
+                  <input id="hostFile" type="file" accept="video/*,.mkv" />
+                </label>
+                <p class="hint">Friends choose their own copy of the same file. Nothing is uploaded.</p>
+              </div>
+
+              <div data-pane="link" class="pane hidden">
+                <div class="row">
+                  <input id="urlInput" placeholder="Direct video link (.mp4, .webm)" />
+                  <button id="urlBtn" class="btn">Load</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Member: pick own copy of the host's file -->
+          <div id="memberSource" class="block hidden">
+            <p id="memberSourceText"></p>
+            <label class="btn primary block file-btn">
+              <svg class="i"><use href="icons.svg#file" /></svg>Choose my copy
+              <input id="memberFile" type="file" accept="video/*,.mkv" />
+            </label>
+          </div>
+          <p id="durationWarn" class="warn hidden"></p>
+
+          <!-- Streaming-app mode -->
+          <div id="platformBox" class="block hidden">
+            <a id="platOpen" class="btn block" target="_blank" rel="noopener">Open</a>
+            <ol class="steps">
+              <li>Open it on your own account and pause at the start, or at the room time.</li>
+              <li>Tap <b>I'm ready</b>.</li>
+              <li>When the countdown reaches <b>Play</b>, press play.</li>
+            </ol>
+            <button id="readyBtn" class="btn block">I'm ready</button>
+            <p id="readyText" class="hint center"></p>
+            <div id="cueControls" class="cue-controls hidden">
+              <button id="cuePlay" class="btn primary block"><svg class="i"><use href="icons.svg#play" /></svg>Count down and play</button>
+              <button id="cuePause" class="btn block"><svg class="i"><use href="icons.svg#pause" /></svg>Pause everyone</button>
+              <div class="row">
+                <input id="cueTime" placeholder="e.g. 45:12" inputmode="numeric" />
+                <button id="cueSeek" class="btn">Go to time</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Live screen share -->
+          <div id="shareBox" class="block hidden">
+            <div id="shareIdle">
+              <button id="shareBtn" class="btn block"><svg class="i"><use href="icons.svg#screen" /></svg>Share screen or one app</button>
+              <p class="hint">Share a tab, a single app window or your whole screen live. Available from a computer (Chrome or Edge).</p>
+            </div>
+            <div id="shareLive" class="live-row hidden">
+              <span class="live-dot"></span>
+              <span id="shareLiveText"></span>
+              <button id="stopShareBtn" class="btn sm">Stop</button>
+            </div>
+          </div>
+        </div>
+
+        <nav class="tabs">
+          <button class="tab active" data-tab="chat">Chat <span id="unread" class="badge hidden">0</span></button>
+          <button class="tab" data-tab="people">People <span id="peopleCount" class="count">1</span></button>
+          <button id="chatClose" class="panel-close" title="Hide chat" aria-label="Hide chat"><svg class="i"><use href="icons.svg#close" /></svg></button>
+        </nav>
+
+        <div id="tab-chat" class="tab-body">
+          <div id="messages" class="messages"></div>
+          <form id="chatForm" class="chat-form">
+            <input id="chatInput" maxlength="1000" placeholder="Message" autocomplete="off" />
+            <button class="btn primary send" aria-label="Send"><svg class="i"><use href="icons.svg#send" /></svg></button>
+          </form>
+          <div class="chat-tools">
+            <svg class="i"><use href="icons.svg#download" /></svg><span>Export chat</span>
+            <button id="dlTxt" class="link">Text</button>
+            <button id="dlJson" class="link">JSON</button>
+          </div>
+        </div>
+
+        <div id="tab-people" class="tab-body hidden">
+          <div id="controlMode" class="control-mode hidden">
+            <span>Who can play, pause and seek</span>
+            <div class="seg">
+              <button data-mode="private">Only me</button>
+              <button data-mode="public">Everyone</button>
+            </div>
+          </div>
+          <ul id="people" class="people"></ul>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- Shared countdown (streaming mode) -->
+  <div id="cueOverlay" class="cue-overlay hidden">
+    <div class="cue-box">
+      <div id="cueBig" class="cue-big">3</div>
+      <div id="cueText" class="cue-text">Get ready</div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="catalog.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

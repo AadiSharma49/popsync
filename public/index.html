@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0a0b" />
+  <title>Popsync · Watch together, in sync</title>
+  <meta name="description" content="Watch movies with friends on your own devices, perfectly in sync. You hold the remote, everyone chats." />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='7' fill='%23111113'/><path d='M10 7.8v8.4l6.6-4.2z' fill='%23fff'/></svg>" />
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="landing.css" />
+</head>
+<body>
+  <nav class="nav">
+    <div class="nav-inner">
+      <a href="/" class="wordmark"><svg class="mark"><use href="icons.svg#mark" /></svg>Popsync</a>
+      <div class="nav-links">
+        <a href="#features">Features</a>
+        <a href="#how">How it works</a>
+        <a href="#streaming">Streaming apps</a>
+        <a href="#films">Free films</a>
+      </div>
+      <div class="nav-right">
+        <button class="theme-toggle" data-theme-toggle aria-label="Switch light / dark theme">
+          <svg class="i sun"><use href="icons.svg#sun" /></svg>
+          <svg class="i moon"><use href="icons.svg#moon" /></svg>
+        </button>
+        <a href="/app?create=1" class="btn sm primary">Open app</a>
+      </div>
+    </div>
+  </nav>
+
+  <!-- HERO -->
+  <header class="hero">
+    <video class="hero-video" id="heroVideo" autoplay muted loop playsinline preload="auto" aria-hidden="true"></video>
+    <div class="hero-shade" aria-hidden="true"></div>
+    <div class="hero-inner">
+    <p class="eyebrow"><span class="live-dot"></span>Watch parties, in sync</p>
+    <h1>Movie night, together.<br /><span class="soft">Wherever everyone is.</span></h1>
+    <p class="lead">Everyone watches on their own device with their own headphones. Popsync keeps every screen on the same frame and puts the remote in your hand.</p>
+    <div class="cta-row">
+      <a href="/app?create=1" class="btn lg primary">Start a watch party <svg class="i"><use href="icons.svg#arrow" /></svg></a>
+      <form class="join" id="joinForm">
+        <input id="joinCode" maxlength="6" placeholder="Room code" autocapitalize="characters" aria-label="Room code" />
+        <button class="btn lg">Join</button>
+      </form>
+    </div>
+    <p class="note">Free · No sign-up · Any modern browser</p>
+    </div>
+  </header>
+
+  <!-- PRODUCT SHOT -->
+  <section class="shot reveal">
+    <div class="window">
+      <div class="titlebar">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <span class="title">Room K7QX2M</span>
+        <span class="tb-right"><span class="avatars"><b>A</b><b>R</b><b>K</b><b>+1</b></span></span>
+      </div>
+      <div class="win-body">
+        <div class="player">
+          <video id="macVideo" muted loop playsinline autoplay preload="auto"></video>
+          <div class="player-bar">
+            <svg class="i"><use href="icons.svg#pause" /></svg>
+            <div class="track"><i id="macBar"></i></div>
+            <span id="macTime" class="mono">0:00</span>
+          </div>
+        </div>
+        <aside class="side">
+          <div class="side-head">Chat <span>4 watching</span></div>
+          <div class="bubbles" id="bubbles"></div>
+        </aside>
+      </div>
+    </div>
+    <div class="phone">
+      <video id="phoneVideo" muted loop playsinline autoplay preload="auto"></video>
+      <span class="sync-tag"><i></i>In sync · <b id="syncDelta" class="mono">0.03s</b></span>
+    </div>
+  </section>
+
+  <section class="stats reveal">
+    <div><b>&lt;0.1s</b><span>drift between screens</span></div>
+    <div><b>0</b><span>uploads: files stay on your device</span></div>
+    <div><b>1 link</b><span>to bring everyone in</span></div>
+  </section>
+
+  <!-- FEATURES -->
+  <section id="features" class="section">
+    <div class="section-head reveal">
+      <p class="eyebrow">Features</p>
+      <h2>Everything a watch party needs. Nothing it doesn't.</h2>
+    </div>
+    <div class="features reveal">
+      <article><svg class="i"><use href="icons.svg#sync" /></svg><h3>Frame-level sync</h3><p>Playback is matched to a shared clock. Devices nudge their speed slightly to stay together, even on unsteady Wi-Fi.</p></article>
+      <article><svg class="i"><use href="icons.svg#sliders" /></svg><h3>You hold the remote</h3><p>Keep control to yourself, open it to the room, or hand it to one person. Pass the host role at any time.</p></article>
+      <article><svg class="i"><use href="icons.svg#phone" /></svg><h3>Personal by default</h3><p>Fit, crop or stretch, your own volume and subtitles. Nothing you change affects anyone else.</p></article>
+      <article><svg class="i"><use href="icons.svg#window" /></svg><h3>Share a single app</h3><p>Stream one window or tab live from your computer. The rest of your screen stays private.</p></article>
+      <article><svg class="i"><use href="icons.svg#chat" /></svg><h3>Chat you can keep</h3><p>Talk while you watch and export the whole conversation as text or JSON.</p></article>
+      <article><svg class="i"><use href="icons.svg#spark" /></svg><h3>Watch notes <span class="tag">Soon</span></h3><p>An AI recap of what you watched and the moments you stopped to talk about.</p></article>
+    </div>
+  </section>
+
+  <!-- HOW -->
+  <section id="how" class="section">
+    <div class="section-head reveal">
+      <p class="eyebrow">How it works</p>
+      <h2>Three steps to movie night.</h2>
+    </div>
+    <ol class="steps reveal">
+      <li><span class="num">01</span><h3>Create a room</h3><p>Enter your name. You get a six-letter code and an invite link.</p></li>
+      <li><span class="num">02</span><h3>Invite your people</h3><p>Share the link anywhere. Friends join from a phone, tablet or laptop.</p></li>
+      <li><span class="num">03</span><h3>Press play</h3><p>Pick a free film, your own file or a streaming app. Everyone starts together.</p></li>
+    </ol>
+  </section>
+
+  <!-- STREAMING -->
+  <section id="streaming" class="section">
+    <div class="split">
+      <div class="reveal">
+        <p class="eyebrow">Streaming apps</p>
+        <h2>Watching on JioHotstar or Netflix?</h2>
+        <p class="body">Streaming services protect their video, so it can't be shared or re-streamed. With Popsync, everyone opens the title on their own account and the room handles the timing.</p>
+        <ul class="list">
+          <li><svg class="i"><use href="icons.svg#check" /></svg>A ready check before you start</li>
+          <li><svg class="i"><use href="icons.svg#check" /></svg>A shared five-second countdown to press play together</li>
+          <li><svg class="i"><use href="icons.svg#check" /></svg>Pause-everyone and jump-to-time signals</li>
+          <li><svg class="i"><use href="icons.svg#check" /></svg>A room clock so late joiners know where to skip to</li>
+        </ul>
+        <p class="muted small">Works alongside JioHotstar, Netflix, Prime Video, YouTube, ZEE5 and SonyLIV.</p>
+        <a href="/app?create=1&mode=platform" class="btn primary">Start a streaming party <svg class="i"><use href="icons.svg#arrow" /></svg></a>
+      </div>
+      <div class="count-card reveal" aria-hidden="true">
+        <div class="cc-top"><span>JioHotstar</span><span class="muted">3 of 4 ready</span></div>
+        <div class="cc-num" id="ccNum">3</div>
+        <p class="cc-label" id="ccLabel">Get ready</p>
+        <div class="cc-people"><span class="on">Aadi</span><span class="on">Riya</span><span class="on">Kabir</span><span>Aisha</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- FREE FILMS -->
+  <section id="films" class="section">
+    <div class="section-head reveal">
+      <p class="eyebrow">Free films</p>
+      <h2>Nothing to watch? Start in one click.</h2>
+      <p class="body center">Award-winning open films, free and legal. Pick one and the room opens with it already loaded for everyone.</p>
+    </div>
+    <div class="films reveal" id="films-grid"></div>
+  </section>
+
+  <section class="final reveal">
+    <h2>Your crew is one link away.</h2>
+    <a href="/app?create=1" class="btn lg primary">Start a watch party <svg class="i"><use href="icons.svg#arrow" /></svg></a>
+  </section>
+
+  <footer class="footer">
+    <div class="footer-row">
+      <a href="/" class="wordmark"><svg class="mark"><use href="icons.svg#mark" /></svg>Popsync</a>
+      <div class="footer-links"><a href="#features">Features</a><a href="#streaming">Streaming apps</a><a href="/app">Open app</a></div>
+    </div>
+    <p class="credits">Films: Sintel, Tears of Steel, Big Buck Bunny, Elephants Dream © Blender Foundation, CC BY, via Wikimedia Commons. Popsync is not affiliated with any streaming service; names belong to their owners.</p>
+  </footer>
+
+  <script src="catalog.js"></script>
+  <script src="landing.js"></script>
+</body>
+</html>
