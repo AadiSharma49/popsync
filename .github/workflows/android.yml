@@ -1,0 +1,52 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+
+      # keep the same debug signing key between builds so the APK can be updated in place
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: popsync-debug-keystore-v1
+
+      - name: Build
+        run: gradle -p android assembleDebug --no-daemon --stacktrace
+
+      - name: Name the APK
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk popsync-cast.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: popsync-cast
+          path: popsync-cast.apk
+
+      - name: Publish download link
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-latest --cleanup-tag --yes || true
+          gh release create android-latest popsync-cast.apk --prerelease \
+            --title "Popsync Cast (Android)" \
+            --notes "Latest Android app build. Install it on your phone to share any app into a Popsync room."
