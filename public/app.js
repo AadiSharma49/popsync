@@ -498,6 +498,64 @@
     e.target.value = '';
   };
 
+  // Upload: the file goes to the server once, then everyone streams it from there.
+  $('#uploadFile').onchange = (e) => {
+    const file = e.target.files[0];
+    e.target.value = '';
+    if (!file || !room) return;
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/upload?room=${room.code}&client=${encodeURIComponent(clientId)}&name=${encodeURIComponent(file.name)}`);
+    const prog = $('#uploadProg');
+    prog.classList.remove('hidden');
+    $('#uploadBar').value = 0;
+    $('#uploadText').textContent = 'Uploading…';
+    xhr.upload.onprogress = (ev) => {
+      if (!ev.lengthComputable) return;
+      $('#uploadBar').value = (ev.loaded / ev.total) * 100;
+      $('#uploadText').textContent = `Uploading ${Math.round((ev.loaded / ev.total) * 100)}%  (${(ev.loaded / 1048576).toFixed(0)} of ${(ev.total / 1048576).toFixed(0)} MB)`;
+    };
+    xhr.onload = () => {
+      let res = {};
+      try { res = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status !== 200 || !res.url) {
+        prog.classList.add('hidden');
+        return toast(res.error || 'Upload failed');
+      }
+      prog.classList.add('hidden');
+      socket.emit('media:set', { type: 'url', url: res.url, title: file.name.replace(/\.[^.]+$/, '') });
+      toast('Uploaded. Everyone can play it now.');
+    };
+    xhr.onerror = () => { prog.classList.add('hidden'); toast('Upload failed. Check your connection.'); };
+    xhr.send(file);
+  };
+
+  // "Sync": jump back to where the room is (late joiners, or after your phone slept)
+  $('#syncBtn').onclick = async () => {
+    if (!room) return;
+    playback = await emitAck('playback:get');
+    applyPlayback(true);
+    toast('Synced to everyone');
+  };
+
+  // Scheduled party lobby
+  $('#schedBtn').onclick = () => {
+    const v = $('#schedAt').value;
+    if (!v) return;
+    const t = new Date(v).getTime();
+    if (!(t > Date.now())) return toast('Pick a time in the future');
+    socket.emit('room:schedule', t);
+  };
+  $('#schedClear').onclick = () => socket.emit('room:schedule', null);
+  setInterval(() => {
+    const at = room && room.startsAt;
+    const left = at ? Math.ceil((at - serverNow()) / 1000) : 0;
+    const show = left > 0 && !(playback && playback.playing);
+    $('#lobby').classList.toggle('hidden', !show);
+    if (!show) return;
+    $('#lobbyTime').textContent = left >= 3600 ? `${Math.floor(left / 3600)}:${String(Math.floor((left % 3600) / 60)).padStart(2, '0')}:${String(left % 60).padStart(2, '0')}` : fmt(left);
+    $('#lobbyAt').textContent = new Date(at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+  }, 500);
+
   video.addEventListener('error', () => {
     if (video.currentSrc) toast("Couldn't load this video (unsupported format or network). Try an .mp4 file.");
   });
@@ -1089,6 +1147,7 @@
     const wasController = canControl();
     room = r;
     renderRoom();
+    $('#scheduleBox').classList.toggle('hidden', !isHost());
     if (!wasController && canControl()) toast('You can now control playback');
   });
 

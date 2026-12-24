@@ -6,6 +6,7 @@ const express = require('express');
 const http = require('http');
 const os = require('os');
 const path = require('path');
+const fs = require('fs');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
 const mediaCache = require('./media-cache');
@@ -36,11 +37,56 @@ app.get('/media/:id/:variant', mediaCache.serve((req) => {
   return { key: `${film.id}.${req.params.variant}`, url: film.source[req.params.variant], type };
 }));
 
+// ---- hosted uploads: the host uploads a movie once, everyone streams it from the server ----
+const UPLOAD_DIR = path.join(__dirname, '.cache', 'uploads');
+fs.rmSync(UPLOAD_DIR, { recursive: true, force: true }); // rooms are in memory, so old uploads are orphans
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+const MAX_UPLOAD = 3 * 1024 ** 3;
+const UPLOAD_EXT = new Set(['.mp4', '.webm', '.mov', '.m4v', '.mkv']);
+const UPLOAD_NAME = /^[a-f0-9-]{36}\.(mp4|webm|mov|m4v|mkv)$/;
+
+app.post('/api/upload', (req, res) => {
+  const room = rooms.get(String(req.query.room || '').toUpperCase());
+  const cid = String(req.query.client || '');
+  if (!room || room.hostId !== cid) return res.status(403).json({ error: 'Only the host can upload' });
+  const ext = path.extname(String(req.query.name || '')).toLowerCase();
+  if (!UPLOAD_EXT.has(ext)) return res.status(400).json({ error: 'Use an mp4, webm, mov or mkv file' });
+  if (Number(req.headers['content-length']) > MAX_UPLOAD) return res.status(413).json({ error: 'File is over 3 GB' });
+  const file = crypto.randomUUID() + ext;
+  const dest = path.join(UPLOAD_DIR, file);
+  const out = fs.createWriteStream(dest);
+  let size = 0;
+  let failed = false;
+  const fail = (code, msg) => {
+    if (failed) return;
+    failed = true;
+    out.destroy();
+    fs.rm(dest, { force: true }, () => {});
+    if (!res.headersSent) res.status(code).json({ error: msg });
+  };
+  req.on('data', (c) => { size += c.length; if (size > MAX_UPLOAD) { req.unpipe(out); fail(413, 'File is over 3 GB'); } });
+  req.on('aborted', () => fail(499, 'cancelled'));
+  req.pipe(out);
+  out.on('finish', () => {
+    if (failed) return;
+    room.uploads.push(file);
+    res.json({ url: '/u/' + file });
+  });
+  out.on('error', () => fail(500, 'Could not save the file'));
+});
+
+app.get('/u/:file', (req, res) => {
+  if (!UPLOAD_NAME.test(req.params.file)) return res.sendStatus(404);
+  res.sendFile(path.join(UPLOAD_DIR, req.params.file), { acceptRanges: true, maxAge: 0 }, (err) => {
+    if (err && !res.headersSent) res.sendStatus(404);
+  });
+});
+
 const PLATFORMS = new Set(['jiohotstar', 'netflix', 'prime', 'youtube', 'zee5', 'sonyliv', 'other']);
 // accepts http(s) links, or our own cached free-movie paths
 const httpUrl = (u) => {
   u = String(u || '');
-  if (/^\/media\/[a-z]+\/(webm|mov)$/.test(u)) return u;
+  if (/^\/media\/[a-z]+\/(webm|mov)$/.test(u) || /^\/u\/[a-f0-9-]{36}\.(mp4|webm|mov|m4v|mkv)$/.test(u)) return u;
   return /^https?:\/\//i.test(u) ? u.slice(0, 2000) : null;
 };
 
@@ -76,6 +122,7 @@ function publicRoom(room) {
     controllers: [...room.controllers],
     members: [...room.members.values()].map((m) => ({ id: m.id, name: m.name, online: m.online })),
     media: room.media,
+    startsAt: room.startsAt,
     screen: room.screen, // { sharerId, name, startedAt } while someone is sharing their screen
     ready: [...room.ready], // platform mode: who is ready at the start line
   };
@@ -123,6 +170,7 @@ function removeMember(room, clientId) {
   room.ready.delete(clientId);
   if (room.screen && room.screen.sharerId === clientId) room.screen = null;
   if (room.members.size === 0) {
+    room.uploads.forEach((f) => fs.rm(path.join(UPLOAD_DIR, f), { force: true }, () => {}));
     rooms.delete(room.code);
     return;
   }
@@ -182,6 +230,8 @@ io.on('connection', (socket) => {
       members: new Map(),
       media: null,
       screen: null,
+      uploads: [],
+      startsAt: null,
       ready: new Set(),
       playback: { playing: false, position: 0, updatedAt: Date.now(), rate: 1 },
       chat: [],
@@ -218,6 +268,15 @@ io.on('connection', (socket) => {
     system(room, `${me().name} picked "${room.media.title || 'a video'}"`);
     broadcastRoom(room);
     io.to(room.code).emit('playback:state', playbackPayload(room, { action: 'load' }));
+  });
+
+  // Scheduled party: host sets a start time (ms epoch) or clears it with null.
+  socket.on('room:schedule', (at) => {
+    if (!room || !isHost()) return;
+    const t = Number(at);
+    room.startsAt = t > Date.now() && t < Date.now() + 7 * 864e5 ? t : null;
+    if (room.startsAt) system(room, "The host scheduled a start time");
+    broadcastRoom(room);
   });
 
   // Duration reported after metadata loads (file mode: host's copy is the reference).

@@ -73,6 +73,11 @@
             </div>
           </div>
 
+          <div id="lobby" class="video-overlay hidden">
+            <p class="lobby-label">Party starts in</p>
+            <p id="lobbyTime" class="lobby-time">0:00</p>
+            <p id="lobbyAt" class="lobby-at"></p>
+          </div>
           <div id="emptyState" class="video-overlay">
             <p id="emptyText">Waiting for the host to pick something to watch</p>
           </div>
@@ -91,6 +96,7 @@
             <button id="playBtn" class="ctl play" title="Play / pause" aria-label="Play or pause"><svg class="i"><use href="icons.svg#play" /></svg></button>
             <button id="fwdBtn" class="ctl" title="Forward 10 seconds" aria-label="Forward 10 seconds"><svg class="i"><use href="icons.svg#fwd" /></svg></button>
             <span id="timeLabel" class="time">0:00 / 0:00</span>
+            <button id="syncBtn" class="ctl sync-btn" title="Jump to where everyone is" aria-label="Sync to everyone">Sync</button>
             <span id="lockLabel" class="lock hidden" title="Only people with control can play or pause"><svg class="i"><use href="icons.svg#lock" /></svg>View only</span>
             <span class="spacer"></span>
             <button id="muteBtn" class="ctl" title="Mute (only you)" aria-label="Mute"><svg class="i"><use href="icons.svg#volume" /></svg></button>
@@ -139,7 +145,12 @@
                   <svg class="i"><use href="icons.svg#file" /></svg>Choose a video file
                   <input id="hostFile" type="file" accept="video/*,.mkv" />
                 </label>
-                <p class="hint">Friends choose their own copy of the same file. Nothing is uploaded.</p>
+                <label class="btn block file-btn">
+                  <svg class="i"><use href="icons.svg#download" /></svg>Upload to the room (everyone streams it)
+                  <input id="uploadFile" type="file" accept="video/*,.mkv" />
+                </label>
+                <div id="uploadProg" class="hidden"><progress id="uploadBar" max="100" value="0" style="width:100%"></progress><p id="uploadText" class="hint"></p></div>
+                <p class="hint"><b>Upload</b>: the server keeps your movie while the room is open and everyone watches it in their browser or app, with nothing to download. <b>Choose a file</b>: nothing is uploaded, friends pick their own copy.</p>
               </div>
 
               <div data-pane="link" class="pane hidden">
@@ -182,6 +193,10 @@
           </div>
 
           <!-- Live screen share -->
+          <div id="scheduleBox" class="block hidden">
+            <label class="hint" for="schedAt">Schedule the party</label>
+            <div class="row"><input id="schedAt" type="datetime-local" /><button id="schedBtn" class="btn sm">Set</button><button id="schedClear" class="btn sm ghost">Clear</button></div>
+          </div>
           <div id="shareBox" class="block hidden">
             <div id="shareIdle">
               <button id="shareBtn" class="btn block"><svg class="i"><use href="icons.svg#screen" /></svg>Share screen or one app</button>
