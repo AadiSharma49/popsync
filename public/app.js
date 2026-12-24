@@ -156,12 +156,32 @@
 
   const currentPos = () => (hasVideo() ? video.currentTime : expectedPosition());
 
+  // ---- remote control of a shared window (Popsync Host app does the real clicking) ----
+  let remote = null; // last state reported by the sharer: { paused, current, duration, none }
+  function remoteControl(cmd) {
+    if (!canControl()) return toast('Only the host can control playback');
+    if (iAmSharing() && window.popsyncHost) window.popsyncHost.control(cmd);
+    else socket.emit('remote:control', cmd);
+  }
+  socket.on('remote:state', (st) => {
+    remote = st;
+    if (screenActive()) {
+      $('#timeLabel').textContent = st.none ? 'Start the video in the shared window' : `${fmt(st.current)}${st.duration ? ' / ' + fmt(st.duration) : ''}`;
+      updatePlayButton();
+    }
+  });
+  if (window.popsyncHost) {
+    window.popsyncHost.onState((st) => { if (iAmSharing()) socket.emit('remote:state', st); });
+    window.popsyncHost.onSiteClosed(() => { if (iAmSharing()) stopShare(); });
+  }
+
   $('#playBtn').onclick = () => {
+    if (screenActive()) return remoteControl({ action: 'toggle' });
     if (!room || !room.media) return;
     sendPlayback(playback && playback.playing ? 'pause' : 'play', currentPos());
   };
-  $('#backBtn').onclick = () => sendPlayback('seek', Math.max(0, currentPos() - 10));
-  $('#fwdBtn').onclick = () => sendPlayback('seek', currentPos() + 10);
+  $('#backBtn').onclick = () => screenActive() ? remoteControl({ action: 'seekBy', value: -10 }) : sendPlayback('seek', Math.max(0, currentPos() - 10));
+  $('#fwdBtn').onclick = () => screenActive() ? remoteControl({ action: 'seekBy', value: 10 }) : sendPlayback('seek', currentPos() + 10);
 
   const seek = $('#seek');
   seek.addEventListener('input', () => {
@@ -193,10 +213,13 @@
   };
 
   function updatePlayButton() {
-    $('#playBtn').innerHTML = icon(playback && playback.playing ? 'pause' : 'play');
+    const live = screenActive();
+    const playing = live ? !!(remote && !remote.paused && !remote.none) : playback && playback.playing;
+    $('#playBtn').innerHTML = icon(playing ? 'pause' : 'play');
     const ok = canControl();
-    const off = !ok || !room || !room.media || !!screenActive();
-    for (const id of ['#playBtn', '#backBtn', '#fwdBtn', '#seek']) $(id).disabled = off;
+    const off = !ok || !room || (!room.media && !live);
+    for (const id of ['#playBtn', '#backBtn', '#fwdBtn']) $(id).disabled = off;
+    $('#seek').disabled = off || live;
     $('#lockLabel').classList.toggle('hidden', ok);
   }
 
@@ -291,7 +314,10 @@
   }
 
   async function startShare() {
-    if (!window.isSecureContext) {
+    if (window.popsyncHost) {
+      // Popsync Host app: it opens the site in its own window and hands that window over, no Chrome picker.
+      if (!(await window.popsyncHost.start())) return;
+    } else if (!window.isSecureContext) {
       return toast('Screen sharing needs a secure page. On this computer open http://localhost:3000 (or an https link).');
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
@@ -339,6 +365,7 @@
       }
       closeAllPeers();
       watchingKey = null;
+      remote = null;
       hideScreen();
       return;
     }

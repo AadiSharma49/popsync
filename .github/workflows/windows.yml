@@ -1,0 +1,37 @@
+name: Windows app
+
+on:
+  push:
+    branches: [main]
+    paths: ['electron/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build
+        working-directory: electron
+        run: |
+          npm install
+          npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: popsync-host
+          path: electron/dist/Popsync-Host.exe
+      - name: Publish download link
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete windows-latest --cleanup-tag --yes || true
+          gh release create windows-latest electron/dist/Popsync-Host.exe --prerelease \
+            --title "Popsync Host (Windows)" \
+            --notes "Share one site or video window into a Popsync room, with real play/pause/skip control for the room."

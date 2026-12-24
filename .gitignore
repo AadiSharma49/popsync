@@ -15,3 +15,5 @@ android/app/build/
 android/local.properties
 *.apk
 *.keystore
+electron/node_modules/
+electron/dist/

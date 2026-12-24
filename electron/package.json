@@ -1,0 +1,22 @@
+{
+  "name": "popsync-host",
+  "version": "0.1.0",
+  "description": "Popsync Host: share one website or app window into a Popsync room, with real remote control.",
+  "main": "main.js",
+  "author": "Aaditya Sharma",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable --publish never"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "app.popsync.host",
+    "productName": "Popsync Host",
+    "files": ["main.js", "preload.js", "launcher.html", "ask.html"],
+    "win": { "target": "portable", "artifactName": "Popsync-Host.exe" }
+  }
+}

@@ -311,6 +311,24 @@ io.on('connection', (socket) => {
     if (target && target.online) io.to(target.socketId).emit('rtc:signal', { from: clientId, data });
   });
 
+  // Remote control of a shared window: anyone allowed to control asks, the sharer's app performs it.
+  const REMOTE_ACTIONS = new Set(['play', 'pause', 'toggle', 'seekBy', 'seekTo']);
+  socket.on('remote:control', (cmd = {}) => {
+    if (!room || !room.screen || !canControl(room, clientId)) return;
+    if (!REMOTE_ACTIONS.has(cmd.action)) return;
+    const sharer = room.members.get(room.screen.sharerId);
+    if (sharer && sharer.online) {
+      io.to(sharer.socketId).emit('remote:control', { action: cmd.action, value: Number(cmd.value) || 0 });
+    }
+  });
+  // The sharer reports what the shared video is doing so everyone's buttons and clock match.
+  socket.on('remote:state', (st = {}) => {
+    if (!room || !room.screen || room.screen.sharerId !== clientId) return;
+    io.to(room.code).emit('remote:state', {
+      paused: !!st.paused, current: Number(st.current) || 0, duration: Number(st.duration) || 0, none: !!st.none,
+    });
+  });
+
   socket.on('chat:send', (text) => {
     if (!room) return;
     text = String(text || '').trim().slice(0, 1000);

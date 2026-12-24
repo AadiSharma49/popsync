@@ -1,0 +1,18 @@
+<!doctype html><meta charset="utf-8"><title>Share a site</title>
+<style>
+body{margin:0;padding:24px;background:#0e0e12;color:#f2f2f5;font:15px system-ui,sans-serif}
+h1{margin:0 0 6px;font-size:19px}p{color:#9a9aa8;margin:0 0 14px;font-size:13px}
+input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #2a2a34;background:#1a1a22;color:#fff;font-size:15px}
+button{margin-top:12px;width:100%;padding:12px;border:0;border-radius:10px;background:#7663ff;color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+</style>
+<h1>Which site do you want to share?</h1>
+<p>It opens in its own window. Log in there, start the video, then keep that window open (not minimised).</p>
+<input id="u" placeholder="netmirror address, or any video site" autofocus>
+<button id="go">Open and share</button>
+<script>
+const u=document.getElementById('u');
+popsyncHost.lastSite().then(v=>{if(v)u.value=v;u.select()});
+function go(){let v=u.value.trim();if(!v)return;if(!/^https?:\/\//.test(v))v='https://'+v;popsyncHost.submitSite(v)}
+document.getElementById('go').onclick=go;
+u.addEventListener('keydown',e=>e.key==='Enter'&&go());
+</script>
