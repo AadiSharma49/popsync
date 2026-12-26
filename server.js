@@ -13,7 +13,6 @@ const mediaCache = require('./media-cache');
 const aiSubs = require('./ai-subs');
 const auth = require('./auth');
 const library = require('./library');
-const stories = require('./stories');
 
 const PORT = process.env.PORT || 3000;
 const RECONNECT_GRACE_MS = 30_000; // keep a disconnected member's seat this long
@@ -26,7 +25,6 @@ const io = new Server(server);
 io.use(auth.socketGate);
 
 const PUBLIC = path.join(__dirname, 'public');
-app.get('/stories', (_req, res) => res.sendFile(path.join(PUBLIC, 'discover.html')));
 app.get('/link', (_req, res) => res.sendFile(path.join(PUBLIC, 'link.html')));
 app.get('/app', (_req, res) => res.sendFile(path.join(PUBLIC, 'app.html')));
 // short invite links: /join/ABC123
@@ -156,7 +154,6 @@ const httpUrl = (u) => {
 const rooms = new Map();
 auth.mount(app, express);
 library.mount(app, rooms);
-stories.mount(app);
 
 function newRoomCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
@@ -188,7 +185,6 @@ function publicRoom(room) {
     members: [...room.members.values()].map((m) => ({ id: m.id, name: m.name, online: m.online })),
     media: room.media,
     startsAt: room.startsAt,
-    story: room.story,
     subs: room.subs.map((x) => ({ id: x.id, label: x.label })),
     screen: room.screen, // { sharerId, name, startedAt } while someone is sharing their screen
     ready: [...room.ready], // platform mode: who is ready at the start line
@@ -299,8 +295,6 @@ io.on('connection', (socket) => {
       screen: null,
       uploads: [],
       subs: [],
-      story: null,
-      storyAt: 0,
       startsAt: null,
       ready: new Set(),
       playback: { playing: false, position: 0, updatedAt: Date.now(), rate: 1 },
@@ -340,44 +334,6 @@ io.on('connection', (socket) => {
     system(room, `${me().name} picked "${room.media.title || 'a video'}"`);
     broadcastRoom(room);
     io.to(room.code).emit('playback:state', playbackPayload(room, { action: 'load' }));
-  });
-
-  // AI story: the host gives an idea, the AI writes scenes, everyone reads/hears them in step.
-  socket.on('story:make', async ({ idea, lang } = {}, ack) => {
-    const reply = typeof ack === 'function' ? ack : () => {};
-    if (!room || !isHost()) return reply({ error: 'Only the host can do this' });
-    if (!aiSubs.enabled()) return reply({ error: 'AI is not set up on this server (set GROQ_API_KEY, which is free)' });
-    if (!String(idea || '').trim()) return reply({ error: 'Type an idea first' });
-    if (Date.now() - room.storyAt < 20000) return reply({ error: 'Wait a few seconds before making another story' });
-    room.storyAt = Date.now();
-    const language = ['Hindi', 'English', 'Tamil', 'Telugu', 'Bengali', 'Marathi', 'Punjabi'].includes(lang) ? lang : 'Hindi';
-    try {
-      room.story = await aiSubs.writeStory(idea, language);
-      room.story.lang = language;
-      system(room, `${me().name} started an AI story: "${room.story.title}"`);
-      broadcastRoom(room);
-      reply({ ok: true });
-    } catch (e) {
-      reply({ error: 'Could not write the story: ' + e.message });
-    }
-  });
-  socket.on('story:load', (id) => {
-    if (!room || !isHost()) return;
-    const st = stories.forRoom(String(id), socket.data.user && socket.data.user.id);
-    if (!st) return;
-    room.story = st;
-    system(room, `${me().name} opened "${st.title}"`);
-    broadcastRoom(room);
-  });
-  socket.on('story:go', (i) => {
-    if (!room || !room.story || !isHost()) return;
-    room.story.index = Math.max(0, Math.min(room.story.scenes.length - 1, Number(i) | 0));
-    broadcastRoom(room);
-  });
-  socket.on('story:end', () => {
-    if (!room || !isHost()) return;
-    room.story = null;
-    broadcastRoom(room);
   });
 
   // Scheduled party: host sets a start time (ms epoch) or clears it with null.

@@ -1257,7 +1257,6 @@
     const res = await emitAck('room:create', { name, clientId });
     if (!res.ok) return;
     await enterRoom(res);
-    if (startParams.get('story')) socket.emit('story:load', startParams.get('story')); // from the Discover page
     // deep links from the landing page: /app?create=1&movie=sintel or &mode=platform
     const film = CATALOG.find((f) => f.id === startMovie);
     if (film) pickFree(film);
@@ -1320,7 +1319,6 @@
     renderRoom();
     $('#scheduleBox').classList.toggle('hidden', !isHost());
     renderSubs();
-    renderStory();
     recordHistory();
     if (!wasController && canControl()) toast('You can now control playback');
   });
@@ -1354,54 +1352,6 @@
     const name = localStorage.getItem('wt-name');
     if (code && name) join(code, name);
   });
-
-  // ---------- AI story ----------
-  const LANG_CODE = { Hindi: 'hi-IN', English: 'en', Tamil: 'ta-IN', Telugu: 'te-IN', Bengali: 'bn-IN', Marathi: 'mr-IN', Punjabi: 'pa-IN' };
-  let storyVoice = false;
-  let spokenScene = null;
-  $('#storyMake').onclick = async () => {
-    const btn = $('#storyMake');
-    btn.disabled = true;
-    btn.textContent = 'Writing…';
-    const r = await emitAck('story:make', { idea: $('#storyIdea').value, lang: $('#storyLang').value });
-    btn.disabled = false;
-    btn.textContent = 'Write the story';
-    if (r && r.error) toast(r.error);
-  };
-  $('#storyPrev').onclick = () => socket.emit('story:go', room.story.index - 1);
-  $('#storyNext').onclick = () => socket.emit('story:go', room.story.index + 1);
-  $('#storyEnd').onclick = () => socket.emit('story:end');
-  $('#storyVoice').onclick = () => {
-    storyVoice = !storyVoice;
-    spokenScene = null;
-    speechSynthesis.cancel();
-    renderStory();
-  };
-  function renderStory() {
-    const st = room && room.story;
-    $('#storyBox').classList.toggle('hidden', !st);
-    if (!st) return speechSynthesis.cancel();
-    const sc = st.scenes[st.index];
-    $('#storyTitle').textContent = st.title;
-    $('#storyPos').textContent = `Scene ${st.index + 1} of ${st.scenes.length}`;
-    $('#sceneTitle').textContent = sc.title;
-    $('#sceneText').textContent = sc.text;
-    const host = isHost();
-    $('#storyPrev').disabled = !host || st.index === 0;
-    $('#storyNext').disabled = !host || st.index === st.scenes.length - 1;
-    $('#storyEnd').classList.toggle('hidden', !isHost());
-    $('#storyVoice').textContent = 'Read aloud: ' + (storyVoice ? 'on' : 'off');
-    const key = st.title + st.index;
-    if (storyVoice && 'speechSynthesis' in window && spokenScene !== key) {
-      spokenScene = key;
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(sc.text);
-      u.lang = LANG_CODE[st.lang] || 'hi-IN';
-      const v = speechSynthesis.getVoices().find((x) => x.lang.toLowerCase().startsWith(u.lang.slice(0, 2)));
-      if (v) u.voice = v;
-      speechSynthesis.speak(u);
-    }
-  }
 
   // ---------- account + private library ----------
   const acct = $('#acctBtn');
@@ -1471,7 +1421,7 @@
     // invite link + we already know your name → straight in
     if (savedName && !resuming) $('#joinBtn').click();
     else $('#nameInput').focus();
-  } else if ((startParams.get('create') || startParams.get('story')) && !resuming) {
+  } else if (startParams.get('create') && !resuming) {
     if (savedName) $('#createBtn').click();
     else $('#nameInput').focus();
   }

@@ -31,23 +31,17 @@ No server GPU. The AI step only makes a translated subtitle track (cheap, one pa
 
 ## Production gaps (honest list)
 - Rooms and uploads live in server memory/disk: one server, lost on restart. Next: Redis + object storage (R2/S3) + CDN.
-- No accounts: history is per device. Next: Google login.
+- Watch history is per device (sign-in exists, but history is not synced to the account yet).
 - Screen share needs a TURN relay on strict networks (only STUN today).
 - Uploads: 3 GB cap, no virus/format transcoding, no HLS yet.
 - No automated tests, no error monitoring.
 - Streaming copyrighted films you do not own rights to is the host's responsibility; add terms and a takedown contact before public launch.
 
-## Accounts, devices, private library, AI story
+## Accounts, devices, private library
 - `auth.js`: Clerk sign-in on the website. Apps (Windows) never ask for a password: they show a code, the user approves it on `/link` in their browser, and the app gets its own revocable device token (stored hashed in `.data/devices.json`). `LOGIN_REQUIRED=1` forces sign-in for everyone; `APPS_NEED_PRO=1` makes the apps need a Clerk user whose `publicMetadata.plan` is `"pro"`.
 - `library.js`: each account has a private library (`.data/library/<hash of user>/`, 2 GB default quota via `LIB_QUOTA_MB`). Only the owner can list, delete or play it. When the owner puts an item on in a room, people in that room can stream it only while it is the room's current movie.
-- AI story (`story:make`): host gives an idea, the AI writes a 6-scene original story in the chosen language, everyone follows scene by scene and each device can read it aloud. Needs `GROQ_API_KEY` or `OPENAI_API_KEY`.
 - Android: the native app still joins without an account. Adding the same device-link sign-in to the Kotlin app is the next step.
 
 ## Environment variables
 `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` (from the Clerk dashboard; `.env.local` locally, Render env on the server), `GROQ_API_KEY`, optional `LOGIN_REQUIRED`, `APPS_NEED_PRO`, `LIB_QUOTA_MB`.
 
-## Stories platform (`/stories`)
-- `stories.js` + `public/discover.*`: people generate a story series with AI (idea, language, genre, rating), review the draft, publish, add episodes, and others browse Hot/New rows, filter by genre, like, report, listen (device voice) or "Watch together" (`/app?story=ID` opens a room with the story loaded for everyone).
-- Safety: stories are family-friendly. The writer prompt forbids sexual content, graphic violence, real people, copyrighted characters, hate and crime/self-harm instructions. An AI moderation check runs before publishing and fails closed. Three reports hide a story pending review. There is no human review tool yet.
-- Covers are generated gradients, not images. Real poster art needs an image service (paid) or creator uploads.
-- Data lives in `.data/` on one server's disk. Move to a database (Neon Postgres is available to you) before real traffic.
