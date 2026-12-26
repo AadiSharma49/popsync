@@ -305,3 +305,6 @@ video::cue { font-family: var(--font); background: rgba(0, 0, 0, 0.65); }
 .lobby-at{margin:0;color:var(--text-2,#9a9aa8)}
 #lobby{z-index:3;background:rgba(10,10,14,.82);flex-direction:column}
 @media (max-width:440px){.sync-btn{padding:0 8px}}
+.sub-select{width:auto;max-width:110px;font-size:12px;padding:0 6px;background:transparent;color:inherit;border:1px solid var(--line,#333);border-radius:999px;height:32px}
+#subFile{display:none}
+#historyList div{margin:2px 0}

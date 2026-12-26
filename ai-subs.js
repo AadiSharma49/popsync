@@ -1,0 +1,92 @@
+'use strict';
+// Subtitle helpers + optional AI subtitle generation (needs OPENAI_API_KEY and ffmpeg on the server).
+const { spawn } = require('child_process');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const KEY = process.env.OPENAI_API_KEY || '';
+const enabled = () => !!KEY;
+
+// SRT or VTT text -> [{start, end, text}] (times as strings "HH:MM:SS.mmm")
+function parseCues(src) {
+  const text = String(src).replace(/^\uFEFF/, '').replace(/\r/g, '');
+  const cues = [];
+  for (const block of text.split(/\n{2,}/)) {
+    const lines = block.split('\n').filter((l) => l.length);
+    const i = lines.findIndex((l) => l.includes('-->'));
+    if (i < 0) continue;
+    const m = lines[i].match(/([\d:.,]+)\s*-->\s*([\d:.,]+)/);
+    if (!m) continue;
+    const norm = (t) => {
+      t = t.replace(',', '.');
+      const p = t.split(':');
+      while (p.length < 3) p.unshift('00');
+      return p.map((x, k) => (k === 2 ? x.padStart(6, '0') : x.padStart(2, '0'))).join(':');
+    };
+    const body = lines.slice(i + 1).join('\n').replace(/<[^>]+>/g, '').trim();
+    if (body) cues.push({ start: norm(m[1]), end: norm(m[2]), text: body });
+  }
+  return cues;
+}
+const toVtt = (cues) => 'WEBVTT\n\n' + cues.map((c) => `${c.start} --> ${c.end}\n${c.text}`).join('\n\n') + '\n';
+
+const run = (cmd, args) => new Promise((resolve, reject) => {
+  const p = spawn(cmd, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+  let err = '';
+  p.stderr.on('data', (d) => { err += d; });
+  p.on('error', (e) => reject(e.code === 'ENOENT' ? new Error('ffmpeg is not installed on the server') : e));
+  p.on('close', (c) => (c === 0 ? resolve() : reject(new Error('ffmpeg failed: ' + err.slice(-200)))));
+});
+
+async function openai(pathname, init) {
+  const r = await fetch('https://api.openai.com/v1' + pathname, { ...init, headers: { Authorization: 'Bearer ' + KEY, ...(init.headers || {}) } });
+  if (!r.ok) throw new Error('AI service error ' + r.status);
+  return r;
+}
+
+// Translate cue text in batches, keeping the timing. Returns new cues.
+async function translateCues(cues, language) {
+  const out = [];
+  for (let i = 0; i < cues.length; i += 40) {
+    const batch = cues.slice(i, i + 40);
+    const r = await openai('/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: `Translate movie subtitles into natural, spoken ${language} (as a native speaker would say it, not word for word). Keep each line short. Reply as JSON: {"lines": [...]} with exactly ${batch.length} strings in the same order.` },
+          { role: 'user', content: JSON.stringify(batch.map((c) => c.text)) },
+        ],
+      }),
+    });
+    const data = await r.json();
+    let lines = [];
+    try { lines = JSON.parse(data.choices[0].message.content).lines; } catch {}
+    batch.forEach((c, k) => out.push({ ...c, text: String(lines[k] || c.text) }));
+  }
+  return out;
+}
+
+// videoPath -> VTT string in `language`
+async function generateSubtitles(videoPath, language) {
+  const audio = path.join(os.tmpdir(), 'popsync-' + path.basename(videoPath) + '.mp3');
+  try {
+    await run('ffmpeg', ['-y', '-i', videoPath, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '24k', audio]);
+    if (fs.statSync(audio).size > 24 * 1024 * 1024) throw new Error('Movie is too long for one pass (over about 2 hours)');
+    const form = new FormData();
+    form.append('file', new Blob([fs.readFileSync(audio)]), 'audio.mp3');
+    form.append('model', 'whisper-1');
+    form.append('response_format', 'srt');
+    const srt = await (await openai('/audio/transcriptions', { method: 'POST', body: form })).text();
+    const cues = parseCues(srt);
+    if (!cues.length) throw new Error('No speech found');
+    return toVtt(await translateCues(cues, language));
+  } finally {
+    fs.rm(audio, { force: true }, () => {});
+  }
+}
+
+module.exports = { enabled, parseCues, toVtt, generateSubtitles };

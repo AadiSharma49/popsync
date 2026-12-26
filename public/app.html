@@ -96,6 +96,7 @@
             <button id="playBtn" class="ctl play" title="Play / pause" aria-label="Play or pause"><svg class="i"><use href="icons.svg#play" /></svg></button>
             <button id="fwdBtn" class="ctl" title="Forward 10 seconds" aria-label="Forward 10 seconds"><svg class="i"><use href="icons.svg#fwd" /></svg></button>
             <span id="timeLabel" class="time">0:00 / 0:00</span>
+            <select id="subSelect" class="ctl sub-select" title="Subtitles (only you)" aria-label="Subtitles"><option value="">CC off</option></select>
             <button id="syncBtn" class="ctl sync-btn" title="Jump to where everyone is" aria-label="Sync to everyone">Sync</button>
             <span id="lockLabel" class="lock hidden" title="Only people with control can play or pause"><svg class="i"><use href="icons.svg#lock" /></svg>View only</span>
             <span class="spacer"></span>
@@ -193,6 +194,15 @@
           </div>
 
           <!-- Live screen share -->
+          <div id="subBox" class="block hidden">
+            <label class="hint">Subtitles</label>
+            <label class="btn sm block file-btn">Add .srt / .vtt file<input id="subFile" type="file" accept=".srt,.vtt" /></label>
+            <button id="aiSubBtn" class="btn sm block hidden">AI subtitles in Hindi</button>
+          </div>
+          <div id="historyBox" class="block">
+            <label class="hint">Your watch history</label>
+            <div id="historyList" class="hint">Nothing yet</div>
+          </div>
           <div id="scheduleBox" class="block hidden">
             <label class="hint" for="schedAt">Schedule the party</label>
             <div class="row"><input id="schedAt" type="datetime-local" /><button id="schedBtn" class="btn sm">Set</button><button id="schedClear" class="btn sm ghost">Clear</button></div>

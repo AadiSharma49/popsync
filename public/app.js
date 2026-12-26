@@ -537,6 +537,88 @@
     toast('Synced to everyone');
   };
 
+  // ---------- subtitles (each person picks their own) ----------
+  const subSel = $('#subSelect');
+  let features = { ai: false };
+  fetch('/api/features').then((r) => r.json()).then((f) => { features = f; }).catch(() => {});
+  function renderSubs() {
+    const subs = (room && room.subs) || [];
+    const want = localStorage.getItem('wt-sub') || '';
+    const cur = subSel.value;
+    subSel.textContent = '';
+    subSel.add(new Option('CC off', ''));
+    subs.forEach((s) => subSel.add(new Option(s.label, s.id)));
+    subSel.classList.toggle('hidden', !subs.length);
+    const pick = subs.some((s) => s.id === cur) ? cur : (subs.find((s) => s.label.toLowerCase().startsWith(want.toLowerCase()) && want) || {}).id || '';
+    subSel.value = pick;
+    applySub();
+    $('#subBox').classList.toggle('hidden', !(room && room.media && room.media.type === 'url'));
+    $('#aiSubBtn').classList.toggle('hidden', !(features.ai && isHost()));
+  }
+  function applySub() {
+    video.querySelectorAll('track').forEach((t) => t.remove());
+    if (!subSel.value || !room) return;
+    const t = document.createElement('track');
+    t.kind = 'subtitles';
+    t.src = `/s/${room.code}/${subSel.value}`;
+    t.default = true;
+    video.appendChild(t);
+    t.addEventListener('load', () => { t.track.mode = 'showing'; });
+    t.track.mode = 'showing';
+  }
+  subSel.onchange = () => {
+    const o = subSel.selectedOptions[0];
+    localStorage.setItem('wt-sub', subSel.value ? o.textContent.split(' ')[0] : '');
+    applySub();
+  };
+  $('#subFile').onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f || !room) return;
+    const label = (prompt('Name for this track (e.g. Hindi, English)', f.name.replace(/\.[^.]+$/, '')) || '').trim();
+    if (!label) return;
+    const r = await fetch(`/api/subtitle?room=${room.code}&client=${encodeURIComponent(clientId)}&label=${encodeURIComponent(label)}`, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: await f.text() });
+    const j = await r.json().catch(() => ({}));
+    toast(r.ok ? 'Subtitles added for the whole room' : j.error || 'Could not add subtitles');
+  };
+  $('#aiSubBtn').onclick = async () => {
+    const r = await fetch(`/api/ai/subtitles?room=${room.code}&client=${encodeURIComponent(clientId)}&lang=Hindi`, { method: 'POST' });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) toast(j.error || 'Could not start');
+  };
+
+  // ---------- watch history (stored only on this device) ----------
+  let loggedKey = null;
+  function recordHistory() {
+    if (!room || !room.media || !room.media.title) return;
+    const key = room.code + '|' + mediaKey(room.media);
+    if (key === loggedKey) return;
+    loggedKey = key;
+    const hist = JSON.parse(localStorage.getItem('wt-history') || '[]');
+    const others = room.members.filter((m) => m.id !== clientId).map((m) => m.name);
+    hist.unshift({ title: room.media.title, at: Date.now(), with: others });
+    localStorage.setItem('wt-history', JSON.stringify(hist.slice(0, 200)));
+    renderHistory();
+  }
+  function renderHistory() {
+    const hist = JSON.parse(localStorage.getItem('wt-history') || '[]');
+    const box = $('#historyList');
+    if (!hist.length) return (box.textContent = 'Nothing yet');
+    const counts = {};
+    hist.forEach((h) => h.with.forEach((n) => { counts[n] = (counts[n] || 0) + 1; }));
+    const top = Object.entries(counts).sort((x, y) => y[1] - x[1])[0];
+    box.textContent = '';
+    const stat = document.createElement('div');
+    stat.textContent = `${hist.length} watched${top ? `, most with ${top[0]} (${top[1]})` : ''}`;
+    box.appendChild(stat);
+    hist.slice(0, 5).forEach((h) => {
+      const d = document.createElement('div');
+      d.textContent = `${h.title} · ${new Date(h.at).toLocaleDateString()}`;
+      box.appendChild(d);
+    });
+  }
+  renderHistory();
+
   // Scheduled party lobby
   $('#schedBtn').onclick = () => {
     const v = $('#schedAt').value;
@@ -1148,6 +1230,8 @@
     room = r;
     renderRoom();
     $('#scheduleBox').classList.toggle('hidden', !isHost());
+    renderSubs();
+    recordHistory();
     if (!wasController && canControl()) toast('You can now control playback');
   });
 

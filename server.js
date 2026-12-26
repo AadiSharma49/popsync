@@ -10,6 +10,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
 const mediaCache = require('./media-cache');
+const aiSubs = require('./ai-subs');
 
 const PORT = process.env.PORT || 3000;
 const RECONNECT_GRACE_MS = 30_000; // keep a disconnected member's seat this long
@@ -82,6 +83,45 @@ app.get('/u/:file', (req, res) => {
   });
 });
 
+// ---- subtitles: anyone in the room can add a track; each person picks their own ----
+const addSub = (room, label, vtt) => {
+  const id = crypto.randomUUID().slice(0, 8);
+  room.subs.push({ id, label: String(label || 'Subtitles').slice(0, 40), vtt });
+  broadcastRoom(room);
+  return id;
+};
+app.post('/api/subtitle', express.text({ type: '*/*', limit: '2mb' }), (req, res) => {
+  const room = rooms.get(String(req.query.room || '').toUpperCase());
+  if (!room || !room.members.has(String(req.query.client || ''))) return res.status(403).json({ error: 'Join the room first' });
+  if (room.subs.length >= 12) return res.status(400).json({ error: 'Too many subtitle tracks' });
+  const cues = aiSubs.parseCues(req.body);
+  if (!cues.length) return res.status(400).json({ error: 'Not a valid .srt or .vtt file' });
+  res.json({ id: addSub(room, req.query.label, aiSubs.toVtt(cues)) });
+});
+app.get('/s/:code/:id', (req, res) => {
+  const room = rooms.get(String(req.params.code).toUpperCase());
+  const sub = room && room.subs.find((x) => x.id === req.params.id);
+  if (!sub) return res.sendStatus(404);
+  res.type('text/vtt').send(sub.vtt);
+});
+app.get('/api/features', (_, res) => res.json({ ai: aiSubs.enabled() }));
+app.post('/api/ai/subtitles', async (req, res) => {
+  const room = rooms.get(String(req.query.room || '').toUpperCase());
+  if (!room || room.hostId !== String(req.query.client || '')) return res.status(403).json({ error: 'Only the host can do this' });
+  if (!aiSubs.enabled()) return res.status(501).json({ error: 'AI is not set up on this server (set OPENAI_API_KEY)' });
+  const m = room.media && /^\/u\/([a-f0-9-]{36}\.\w+)$/.exec(room.media.url || '');
+  if (!m || !room.uploads.includes(m[1])) return res.status(400).json({ error: 'Upload the movie to the room first' });
+  const language = ['Hindi', 'English', 'Tamil', 'Telugu', 'Bengali', 'Marathi', 'Punjabi'].includes(req.query.lang) ? req.query.lang : 'Hindi';
+  res.json({ started: true });
+  system(room, `Making ${language} subtitles. This takes a few minutes.`);
+  try {
+    const vtt = await aiSubs.generateSubtitles(path.join(UPLOAD_DIR, m[1]), language);
+    if (rooms.get(room.code) === room) { addSub(room, `${language} (AI)`, vtt); system(room, `${language} subtitles are ready. Pick them in the CC menu.`); }
+  } catch (e) {
+    system(room, 'Subtitles failed: ' + e.message);
+  }
+});
+
 const PLATFORMS = new Set(['jiohotstar', 'netflix', 'prime', 'youtube', 'zee5', 'sonyliv', 'other']);
 // accepts http(s) links, or our own cached free-movie paths
 const httpUrl = (u) => {
@@ -123,6 +163,7 @@ function publicRoom(room) {
     members: [...room.members.values()].map((m) => ({ id: m.id, name: m.name, online: m.online })),
     media: room.media,
     startsAt: room.startsAt,
+    subs: room.subs.map((x) => ({ id: x.id, label: x.label })),
     screen: room.screen, // { sharerId, name, startedAt } while someone is sharing their screen
     ready: [...room.ready], // platform mode: who is ready at the start line
   };
@@ -231,6 +272,7 @@ io.on('connection', (socket) => {
       media: null,
       screen: null,
       uploads: [],
+      subs: [],
       startsAt: null,
       ready: new Set(),
       playback: { playing: false, position: 0, updatedAt: Date.now(), rate: 1 },
@@ -263,6 +305,7 @@ io.on('connection', (socket) => {
       title: String(media.title || '').slice(0, 200),
       duration: Number(media.duration) || null,
     };
+    room.subs = [];
     room.ready.clear();
     room.playback = { playing: false, position: 0, updatedAt: Date.now(), rate: 1 };
     system(room, `${me().name} picked "${room.media.title || 'a video'}"`);
