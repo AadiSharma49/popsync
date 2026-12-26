@@ -13,6 +13,7 @@ const mediaCache = require('./media-cache');
 const aiSubs = require('./ai-subs');
 const auth = require('./auth');
 const library = require('./library');
+const stories = require('./stories');
 
 const PORT = process.env.PORT || 3000;
 const RECONNECT_GRACE_MS = 30_000; // keep a disconnected member's seat this long
@@ -25,6 +26,7 @@ const io = new Server(server);
 io.use(auth.socketGate);
 
 const PUBLIC = path.join(__dirname, 'public');
+app.get('/stories', (_req, res) => res.sendFile(path.join(PUBLIC, 'discover.html')));
 app.get('/link', (_req, res) => res.sendFile(path.join(PUBLIC, 'link.html')));
 app.get('/app', (_req, res) => res.sendFile(path.join(PUBLIC, 'app.html')));
 // short invite links: /join/ABC123
@@ -154,6 +156,7 @@ const httpUrl = (u) => {
 const rooms = new Map();
 auth.mount(app, express);
 library.mount(app, rooms);
+stories.mount(app);
 
 function newRoomCode() {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I
@@ -357,6 +360,14 @@ io.on('connection', (socket) => {
     } catch (e) {
       reply({ error: 'Could not write the story: ' + e.message });
     }
+  });
+  socket.on('story:load', (id) => {
+    if (!room || !isHost()) return;
+    const st = stories.forRoom(String(id), socket.data.user && socket.data.user.id);
+    if (!st) return;
+    room.story = st;
+    system(room, `${me().name} opened "${st.title}"`);
+    broadcastRoom(room);
   });
   socket.on('story:go', (i) => {
     if (!room || !room.story || !isHost()) return;

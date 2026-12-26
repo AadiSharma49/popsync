@@ -1241,6 +1241,7 @@
     const res = await emitAck('room:create', { name, clientId });
     if (!res.ok) return;
     await enterRoom(res);
+    if (startParams.get('story')) socket.emit('story:load', startParams.get('story')); // from the Discover page
     // deep links from the landing page: /app?create=1&movie=sintel or &mode=platform
     const film = CATALOG.find((f) => f.id === startMovie);
     if (film) pickFree(film);
@@ -1454,7 +1455,7 @@
     // invite link + we already know your name → straight in
     if (savedName && !resuming) $('#joinBtn').click();
     else $('#nameInput').focus();
-  } else if (startParams.get('create') && !resuming) {
+  } else if ((startParams.get('create') || startParams.get('story')) && !resuming) {
     if (savedName) $('#createBtn').click();
     else $('#nameInput').focus();
   }

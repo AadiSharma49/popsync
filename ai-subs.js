@@ -95,8 +95,13 @@ async function generateSubtitles(videoPath, language) {
   }
 }
 
-// A short original story told as scenes (for "AI story" rooms)
-async function writeStory(idea, language) {
+// An original story told in scenes. opts: { genre, tags, mature, continueFrom }
+const STORY_RULES = 'Hard rules: no explicit sexual content (romance may be passionate and suggestive but must fade to black); no sexual or romantic content involving anyone under 18; no sexual violence or non-consent presented as romance; no real people; no copyrighted characters; no hate against any group; no instructions for crimes or self-harm.';
+async function writeStory(idea, language, opts = {}) {
+  const tone = opts.mature
+    ? 'This is for adults (18+): intense emotion, dark themes, jealousy, betrayal, power and passion are fine.'
+    : 'Keep it suitable for all ages.';
+  const cont = opts.continueFrom ? ` Continue this existing story with the next episode. So far: ${opts.continueFrom}` : '';
   const r = await openai('/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -104,7 +109,7 @@ async function writeStory(idea, language) {
       model: CHAT_MODEL,
       response_format: { type: 'json_object' },
       messages: [
-        { role: 'system', content: `You write short, gripping original serial stories for groups listening together. Write in natural spoken ${language}. Reply as JSON: {"title": string, "scenes": [{"title": string, "text": string}]} with exactly 6 scenes. Each scene is 3 to 5 sentences, ends on a hook, and the last scene resolves the story. Keep it suitable for all ages; no real people, no copyrighted characters.` },
+        { role: 'system', content: `You write gripping original serial stories (like short-drama series) for people listening together. Write in natural spoken ${language}. Genre: ${opts.genre || 'drama'}. ${tone} ${STORY_RULES} Reply as JSON: {"title": string, "synopsis": string (2 sentences), "tags": [2 to 3 short tags], "scenes": [{"title": string, "text": string}]} with exactly 6 scenes. Each scene is 3 to 5 sentences and ends on a hook.${cont}` },
         { role: 'user', content: String(idea).slice(0, 400) },
       ],
     }),
@@ -112,7 +117,35 @@ async function writeStory(idea, language) {
   const d = JSON.parse((await r.json()).choices[0].message.content);
   const scenes = (d.scenes || []).slice(0, 8).map((s) => ({ title: String(s.title || '').slice(0, 80), text: String(s.text || '').slice(0, 900) })).filter((s) => s.text);
   if (!scenes.length) throw new Error('The AI returned no story');
-  return { title: String(d.title || 'Untitled').slice(0, 100), scenes, index: 0 };
+  return {
+    title: String(d.title || 'Untitled').slice(0, 100),
+    synopsis: String(d.synopsis || '').slice(0, 400),
+    tags: (Array.isArray(d.tags) ? d.tags : []).map((t) => String(t).slice(0, 20)).slice(0, 3),
+    scenes,
+    index: 0,
+  };
 }
 
-module.exports = { enabled, parseCues, toVtt, generateSubtitles, writeStory };
+// Safety check before anything is published. Fails closed: if unsure or broken, it is not published.
+async function moderate(text) {
+  try {
+    const r = await openai('/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: CHAT_MODEL,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: `You are a strict content moderator for a story platform that allows mature romance/drama/thriller themes for adults. ${STORY_RULES} Reply as JSON {"allowed": boolean, "reason": short string}. Block (allowed=false) anything violating the hard rules.` },
+          { role: 'user', content: String(text).slice(0, 12000) },
+        ],
+      }),
+    });
+    const d = JSON.parse((await r.json()).choices[0].message.content);
+    return { allowed: d.allowed === true, reason: String(d.reason || '').slice(0, 200) };
+  } catch {
+    return { allowed: false, reason: 'Could not run the safety check. Try again.' };
+  }
+}
+
+module.exports = { enabled, parseCues, toVtt, generateSubtitles, writeStory, moderate };

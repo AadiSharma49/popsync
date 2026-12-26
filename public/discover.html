@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Stories · Popsync</title>
+  <link rel="stylesheet" href="discover.css" />
+</head>
+<body>
+  <header class="top">
+    <a href="/" class="brand">Popsync <span>Stories</span></a>
+    <nav>
+      <button data-tab="discover" class="on">Discover</button>
+      <button data-tab="create">Create</button>
+      <button data-tab="mine">My stories</button>
+    </nav>
+    <div class="right">
+      <label class="toggle"><input id="matureToggle" type="checkbox" /> 18+</label>
+      <a class="pill" href="/app">Watch together</a>
+      <button id="acct" class="pill hidden">Sign in</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="tab-discover">
+      <div id="chips" class="chips"></div>
+      <div class="rowhead"><h2>Hot 🔥</h2><div class="pager"><button data-p="hot" data-d="-1">Previous</button><span id="pg-hot">Page 1</span><button data-p="hot" data-d="1">Next</button></div></div>
+      <div id="row-hot" class="grid"></div>
+      <div class="rowhead"><h2>New</h2><div class="pager"><button data-p="new" data-d="-1">Previous</button><span id="pg-new">Page 1</span><button data-p="new" data-d="1">Next</button></div></div>
+      <div id="row-new" class="grid"></div>
+    </section>
+
+    <section id="tab-create" class="hidden narrow">
+      <h2>Create a story</h2>
+      <p class="muted">Give an idea. The AI writes a series in scenes, in your language. You review it, then publish it for everyone.</p>
+      <input id="idea" maxlength="400" placeholder="e.g. A CEO's secret wife returns as his rival's lawyer" />
+      <div class="two">
+        <select id="lang"></select><select id="genre"></select>
+      </div>
+      <select id="rating"><option value="all">Everyone</option><option value="mature">Mature (18+): dark romance, violence, betrayal. Nothing explicit.</option></select>
+      <button id="gen" class="primary">Write the story</button>
+      <p id="genMsg" class="muted"></p>
+      <details><summary>Content rules</summary>
+        <p class="muted">No explicit sexual content, nothing sexual involving anyone under 18, no sexual violence shown as romance, no real people, no copyrighted characters, no hate, no crime or self-harm instructions. Stories are checked before they go live, and readers can report them.</p>
+      </details>
+    </section>
+
+    <section id="tab-mine" class="hidden narrow"><h2>My stories</h2><div id="mine"></div></section>
+  </main>
+
+  <div id="reader" class="modal hidden"><div class="sheet" id="sheet"></div></div>
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="account.js"></script>
+  <script src="discover.js"></script>
+</body>
+</html>
