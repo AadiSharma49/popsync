@@ -4,7 +4,23 @@
   const icon = (name) => `<svg class="i"><use href="icons.svg#${name}" /></svg>`;
   const A = window.popsyncAuth;
   // the token is fetched fresh on every (re)connect, so a signed-in user stays signed in
-  const socket = io({ auth: async (cb) => { await A.ready; cb({ token: await A.token(), app: A.isApp }); } });
+  // Never make the app wait for the sign-in scripts: connect after at most 1.2 s, and reconnect with the token if
+  // it turns out you were signed in.
+  let connectedAnon = false;
+  const socket = io({
+    auth: async (cb) => {
+      // only wait for sign-in when this browser was signed in last time; first-timers connect instantly
+      if (localStorage.getItem('wt-signedin') === '1') await Promise.race([A.ready, new Promise((r) => setTimeout(r, 2500))]);
+      const token = await A.tokenNow();
+      connectedAnon = !token;
+      cb({ token, app: A.isApp });
+    },
+  });
+  A.ready.then(async () => {
+    const on = await A.signedIn();
+    localStorage.setItem('wt-signedin', on ? '1' : '0');
+    if (connectedAnon && on) socket.disconnect().connect();
+  });
   socket.on('connect_error', (e) => {
     if (e.message === 'login') A.signIn(A.isApp ? 'Sign in to use the app' : 'Sign in to start or join a party');
     else if (e.message === 'pro') A.notice('Pro members only', 'The Windows and Android apps are part of Popsync Pro. You can always watch free in your browser at the website.');

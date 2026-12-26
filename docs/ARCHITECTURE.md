@@ -48,7 +48,6 @@ No server GPU. The AI step only makes a translated subtitle track (cheap, one pa
 
 ## Stories platform (`/stories`)
 - `stories.js` + `public/discover.*`: people generate a story series with AI (idea, language, genre, rating), review the draft, publish, add episodes, and others browse Hot/New rows, filter by genre, like, report, listen (device voice) or "Watch together" (`/app?story=ID` opens a room with the story loaded for everyone).
-- Safety: the writer prompt forbids explicit sexual content, anything sexual involving under-18s, non-consent as romance, real people, copyrighted characters, hate and crime/self-harm instructions. An AI moderation check runs before publishing and fails closed. Three reports hide a story pending review. There is no human review tool yet: build one before a public launch.
-- 18+ section: only signed-in users who confirmed they are adults (stored server-side in `.data/stories.json`) can list, open or load mature stories. This is self-declaration, not ID verification.
+- Safety: stories are family-friendly. The writer prompt forbids sexual content, graphic violence, real people, copyrighted characters, hate and crime/self-harm instructions. An AI moderation check runs before publishing and fails closed. Three reports hide a story pending review. There is no human review tool yet.
 - Covers are generated gradients, not images. Real poster art needs an image service (paid) or creator uploads.
 - Data lives in `.data/` on one server's disk. Move to a database (Neon Postgres is available to you) before real traffic.

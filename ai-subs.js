@@ -95,12 +95,10 @@ async function generateSubtitles(videoPath, language) {
   }
 }
 
-// An original story told in scenes. opts: { genre, tags, mature, continueFrom }
-const STORY_RULES = 'Hard rules: no explicit sexual content (romance may be passionate and suggestive but must fade to black); no sexual or romantic content involving anyone under 18; no sexual violence or non-consent presented as romance; no real people; no copyrighted characters; no hate against any group; no instructions for crimes or self-harm.';
+// An original story told in scenes. opts: { genre, continueFrom }
+const STORY_RULES = 'Hard rules: no sexual content (romance stays sweet and clean); no graphic violence; no real people; no copyrighted characters; no hate against any group; no instructions for crimes or self-harm.';
 async function writeStory(idea, language, opts = {}) {
-  const tone = opts.mature
-    ? 'This is for adults (18+): intense emotion, dark themes, jealousy, betrayal, power and passion are fine.'
-    : 'Keep it suitable for all ages.';
+  const tone = 'Keep it suitable for all ages: no sexual content, no graphic violence.';
   const cont = opts.continueFrom ? ` Continue this existing story with the next episode. So far: ${opts.continueFrom}` : '';
   const r = await openai('/chat/completions', {
     method: 'POST',
@@ -136,7 +134,7 @@ async function moderate(text) {
         model: CHAT_MODEL,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: `You are a strict content moderator for a story platform that allows mature romance/drama/thriller themes for adults. ${STORY_RULES} Reply as JSON {"allowed": boolean, "reason": short string}. Block (allowed=false) anything violating the hard rules.` },
+          { role: 'system', content: `You are a strict content moderator for a family-friendly story platform. ${STORY_RULES} Reply as JSON {"allowed": boolean, "reason": short string}. Block (allowed=false) anything violating the hard rules.` },
           { role: 'user', content: String(text).slice(0, 12000) },
         ],
       }),

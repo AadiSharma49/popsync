@@ -4,7 +4,7 @@
 .top{display:flex;gap:16px;align-items:center;padding:12px 24px;border-bottom:1px solid var(--line);flex-wrap:wrap;position:sticky;top:0;background:rgba(9,9,13,.92);backdrop-filter:blur(8px);z-index:5}
 .brand{font-weight:800;color:var(--text);text-decoration:none;font-size:18px}.brand span{color:var(--accent)}
 nav{display:flex;gap:4px;flex:1}nav button{background:none;border:0;color:var(--muted);padding:8px 14px;border-radius:999px;cursor:pointer;font:inherit}nav button.on{background:var(--card);color:var(--text)}
-.right{display:flex;gap:10px;align-items:center}.toggle{color:var(--muted);cursor:pointer}
+.right{display:flex;gap:10px;align-items:center}
 .pill,button.primary,.pager button{background:var(--card);border:1px solid var(--line);color:var(--text);padding:8px 16px;border-radius:999px;cursor:pointer;font:inherit;text-decoration:none}
 button.primary{background:var(--accent);border-color:var(--accent);font-weight:700}button:disabled{opacity:.5}
 main{padding:20px 24px 60px;max-width:1400px;margin:0 auto}.narrow{max-width:640px}
@@ -17,7 +17,6 @@ main{padding:20px 24px 60px;max-width:1400px;margin:0 auto}.narrow{max-width:640
 .card:before{content:"";position:absolute;inset:0;background:linear-gradient(transparent 35%,rgba(0,0,0,.88))}
 .card>*{position:relative}.card h3{margin:0 0 6px;font-size:15px;line-height:1.2}
 .badge{position:absolute!important;top:8px;left:8px;background:rgba(0,0,0,.6);padding:2px 8px;border-radius:6px;font-size:11px;font-weight:700}
-.badge.m{left:auto;right:8px;background:var(--accent)}
 .tags{display:flex;gap:5px;flex-wrap:wrap}.tags span{background:rgba(255,255,255,.14);padding:2px 8px;border-radius:999px;font-size:11px}
 .meta{color:#ddd;font-size:11px;margin-top:5px}
 input,select{width:100%;padding:11px 12px;margin:6px 0;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit}

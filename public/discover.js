@@ -2,7 +2,7 @@
   const A = window.popsyncAuth;
   const $ = (s) => document.querySelector(s);
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
-  const st = { tag: '', mature: localStorage.getItem('ps-mature') === '1', page: { hot: 0, new: 0 }, adult: false };
+  const st = { tag: '', page: { hot: 0, new: 0 } };
 
   const toast = (m) => { const t = $('#toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.add('hidden'), 3500); };
   const api = async (url, opts = {}) => {
@@ -20,7 +20,6 @@
     const c = el('div', 'card');
     c.style.background = `linear-gradient(160deg,hsl(${h} 70% 38%),hsl(${(h + 60) % 360} 70% 14%))`;
     c.append(el('div', 'badge', 'Popsync'));
-    if (s.rating === 'mature') c.append(el('div', 'badge m', '18+'));
     c.append(el('h3', '', s.title));
     const tags = el('div', 'tags');
     s.tags.forEach((t) => tags.append(el('span', '', t)));
@@ -32,7 +31,6 @@
   async function loadRow(sort) {
     const q = new URLSearchParams({ sort, page: st.page[sort] });
     if (st.tag) q.set('tag', st.tag);
-    if (st.mature) q.set('mature', '1');
     const d = await api('/api/stories?' + q);
     const row = $('#row-' + sort);
     row.textContent = '';
@@ -46,23 +44,6 @@
     loadRow(b.dataset.p);
   }));
 
-  // ----- 18+ gate: needs an account and a one-time confirmation -----
-  $('#matureToggle').checked = st.mature;
-  $('#matureToggle').onchange = async (e) => {
-    if (!e.target.checked) { st.mature = false; localStorage.setItem('ps-mature', '0'); return loadAll(); }
-    e.target.checked = false;
-    if (!(await needLogin())) return;
-    const me = await api('/api/my/stories');
-    if (!me.adult) {
-      if (!confirm('This section has mature themes (romance, violence, dark drama). Are you 18 or older?')) return;
-      await api('/api/me/adult', { method: 'POST', body: JSON.stringify({ confirm: true }) });
-    }
-    st.mature = true;
-    e.target.checked = true;
-    localStorage.setItem('ps-mature', '1');
-    loadAll();
-  };
-
   // ----- reader -----
   async function openStory(id) {
     let s;
@@ -70,7 +51,7 @@
     const sheet = $('#sheet');
     sheet.textContent = '';
     $('#reader').classList.remove('hidden');
-    sheet.append(el('h2', '', s.title), el('p', 'muted', `${s.author} · ${s.lang} · ${s.genre}${s.rating === 'mature' ? ' · 18+' : ''}`), el('p', '', s.synopsis));
+    sheet.append(el('h2', '', s.title), el('p', 'muted', `${s.author} · ${s.lang} · ${s.genre}`), el('p', '', s.synopsis));
     const acts = el('div', 'actions');
     const mk = (label, fn, cls = 'pill') => { const b = el('button', cls, label); b.onclick = fn; acts.append(b); return b; };
     let idx = -1;
@@ -122,14 +103,7 @@
     b.disabled = true;
     $('#genMsg').textContent = 'Writing… this takes about 20 seconds.';
     try {
-      if ($('#rating').value === 'mature') {
-        const me = await api('/api/my/stories');
-        if (!me.adult) {
-          if (!confirm('Mature stories are for adults. Are you 18 or older?')) throw new Error('Mature stories need you to be 18+');
-          await api('/api/me/adult', { method: 'POST', body: JSON.stringify({ confirm: true }) });
-        }
-      }
-      const s = await api('/api/stories/generate', { method: 'POST', body: JSON.stringify({ idea: $('#idea').value, lang: $('#lang').value, genre: $('#genre').value, rating: $('#rating').value }) });
+      const s = await api('/api/stories/generate', { method: 'POST', body: JSON.stringify({ idea: $('#idea').value, lang: $('#lang').value, genre: $('#genre').value }) });
       $('#genMsg').textContent = '';
       toast('Draft ready. Read it, then publish it.');
       switchTab('mine');

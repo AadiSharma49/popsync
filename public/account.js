@@ -10,27 +10,38 @@ window.popsyncAuth = (() => {
     try { cfg = await (await fetch('/api/config')).json(); } catch {}
     if (!cfg.auth || isApp) return;
     const host = atob(cfg.publishableKey.split('_')[2]).slice(0, -1);
-    await new Promise((ok) => {
+    const load = (src, withKey) => new Promise((ok) => {
       const s = el('script');
       s.async = true;
       s.crossOrigin = 'anonymous';
-      s.dataset.clerkPublishableKey = cfg.publishableKey;
-      s.src = `https://${host}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`;
+      if (withKey) s.dataset.clerkPublishableKey = cfg.publishableKey;
+      s.src = src;
       s.onload = ok;
       s.onerror = ok;
+      setTimeout(ok, 8000); // never hang the app on a slow or blocked CDN
       document.head.appendChild(s);
     });
-    if (window.Clerk) {
-      await window.Clerk.load();
-      window.Clerk.addListener(emit);
+    // the core script handles sessions; the UI script draws the sign-in box
+    await Promise.all([
+      load(`https://${host}/npm/@clerk/clerk-js@6/dist/clerk.browser.js`, true),
+      load(`https://${host}/npm/@clerk/ui@1/dist/ui.browser.js`, false),
+    ]);
+    try {
+      if (window.Clerk) {
+        await window.Clerk.load({ ui: { ClerkUI: window.__internal_ClerkUICtor } });
+        window.Clerk.addListener(emit);
+      }
+    } catch (e) {
+      console.warn('Sign-in is unavailable:', e.message); // the app must still work without it
+      window.Clerk = null;
     }
   })();
 
-  const token = async () => {
-    await ready;
+  const tokenNow = async () => {
     if (isApp) return localStorage.getItem('wt-device') || null;
     return window.Clerk && window.Clerk.session ? window.Clerk.session.getToken() : null;
   };
+  const token = async () => { await ready; return tokenNow(); };
   const signedIn = async () => !!(await token());
   const authFetch = async (url, opts = {}) => {
     const t = await token();
@@ -101,5 +112,5 @@ window.popsyncAuth = (() => {
     card.appendChild(x);
   };
 
-  return { ready, isApp, config: () => cfg, token, signedIn, fetch: authFetch, signIn, signOut, notice, onChange: (f) => listeners.push(f) };
+  return { ready, isApp, config: () => cfg, token, tokenNow, signedIn, fetch: authFetch, signIn, signOut, notice, onChange: (f) => listeners.push(f) };
 })();
