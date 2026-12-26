@@ -1,9 +1,20 @@
 // Popsync Host: the Popsync web app in its own window, plus a second "site" window that is the
 // thing being shared. Because we own that window we can (1) capture only it, with our own
 // picker instead of Chrome's, and (2) press play / pause / seek inside it when a viewer asks.
-const { app, BrowserWindow, desktopCapturer, ipcMain, session, Menu, shell } = require('electron');
+const { app, BrowserWindow, desktopCapturer, ipcMain, session, Menu, shell, dialog } = require('electron');
 const fs = require('fs');
 const path = require('path');
+
+// If anything goes wrong at startup, say so (a silent exit looks like "nothing opens") and keep a log.
+const logFile = path.join(app.getPath('userData'), 'popsync.log');
+const log = (m) => {
+  try { fs.mkdirSync(path.dirname(logFile), { recursive: true }); fs.appendFileSync(logFile, new Date().toISOString() + ' ' + m + '\n'); } catch {}
+};
+log('starting ' + app.getVersion());
+process.on('uncaughtException', (e) => {
+  log('uncaught ' + (e && e.stack || e));
+  try { dialog.showErrorBox('Popsync Host hit a problem', String(e && e.message || e) + '\n\nDetails are saved in:\n' + logFile); } catch {}
+});
 
 const cfgFile = path.join(app.getPath('userData'), 'config.json');
 function loadCfg() {
@@ -35,6 +46,8 @@ function createMain() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false },
   });
   openOut(main.webContents);
+  main.webContents.on('did-fail-load', (_e, code, desc, url) => log(`load failed ${code} ${desc} ${url}`));
+  main.webContents.on('render-process-gone', (_e, d) => { log('renderer gone: ' + d.reason); main.reload(); });
   main.on('closed', () => { main = null; closeSite(); app.quit(); });
   // Ctrl+Shift+S: back to the server picker
   main.webContents.on('before-input-event', (e, i) => {
