@@ -46,3 +46,9 @@ No server GPU. The AI step only makes a translated subtitle track (cheap, one pa
 ## Environment variables
 `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` (from the Clerk dashboard; `.env.local` locally, Render env on the server), `GROQ_API_KEY`, optional `LOGIN_REQUIRED`, `APPS_NEED_PRO`, `LIB_QUOTA_MB`.
 
+
+## Scaling path
+1. Now: one Node server, rooms in memory. Fine for hundreds of people.
+2. Next: Redis for rooms plus the Socket.IO Redis adapter, so several servers share rooms. A database (Postgres/Neon) for profiles, history, library index.
+3. Uploads and the library to object storage (R2/S3) behind a CDN, transcoded to HLS, so video never goes through the app server.
+4. Clerk handles accounts at any size; switch the Clerk app from Development to Production before launch.

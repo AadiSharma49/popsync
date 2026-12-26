@@ -26,6 +26,7 @@ io.use(auth.socketGate);
 
 const PUBLIC = path.join(__dirname, 'public');
 app.get('/link', (_req, res) => res.sendFile(path.join(PUBLIC, 'link.html')));
+app.get('/account', (_req, res) => res.sendFile(path.join(PUBLIC, 'account.html')));
 app.get('/app', (_req, res) => res.sendFile(path.join(PUBLIC, 'app.html')));
 // short invite links: /join/ABC123
 // basic abuse protection: security headers and a small per-IP limit on the API

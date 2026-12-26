@@ -1431,8 +1431,9 @@
     if (!A.config().auth) return acct.classList.add('hidden');
     acct.classList.remove('hidden');
     const on = await A.signedIn();
-    acct.textContent = on ? 'Sign out' : 'Sign in';
-    acct.onclick = () => (on ? A.signOut() : A.signIn());
+    acct.textContent = on ? 'My account' : 'Sign in';
+    acct.onclick = () => (on ? (location.href = '/account') : A.signIn());
+    if (on && !$('#nameInput').value) fetch('/api/me', { headers: { Authorization: 'Bearer ' + (await A.token()) } }).then((r) => r.json()).then((m) => { if (m.name && !$('#nameInput').value) $('#nameInput').value = m.name; }).catch(() => {});
   }
   const mb = (n) => (n / 1048576 >= 1024 ? (n / 1073741824).toFixed(1) + ' GB' : Math.round(n / 1048576) + ' MB');
   async function renderLibrary() {
@@ -1492,6 +1493,8 @@
     // invite link + we already know your name → straight in
     if (savedName && !resuming) $('#joinBtn').click();
     else $('#nameInput').focus();
+  } else if (startParams.get('solo') && !resuming) {
+    if (savedName) $('#soloBtn').click(); else $('#nameInput').focus();
   } else if (startParams.get('create') && !resuming) {
     if (savedName) (startParams.get('movie') ? $('#soloBtn') : $('#createBtn')).click();
     else $('#nameInput').focus();

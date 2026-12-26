@@ -45,10 +45,10 @@ const profiles = new Map(); // userId -> { at, name, plan }
 async function profile(userId) {
   const c = profiles.get(userId);
   if (c && Date.now() - c.at < 60000) return c;
-  let p = { at: Date.now(), name: 'Friend', plan: 'free' };
+  let p = { at: Date.now(), name: 'Friend', plan: 'free', email: '', image: '' };
   try {
     const u = await clerk.users.getUser(userId);
-    p = { at: Date.now(), name: u.firstName || u.username || 'Friend', plan: u.publicMetadata && u.publicMetadata.plan === 'pro' ? 'pro' : 'free' };
+    p = { at: Date.now(), name: u.firstName || u.username || 'Friend', plan: u.publicMetadata && u.publicMetadata.plan === 'pro' ? 'pro' : 'free', email: (u.emailAddresses[0] || {}).emailAddress || '', image: u.imageUrl || '' };
   } catch {}
   profiles.set(userId, p);
   return p;
@@ -67,7 +67,7 @@ function mount(app, express) {
 
   app.get('/api/me', requireUser, async (req, res) => {
     const p = await profile(req.user.id);
-    res.json({ id: req.user.id, name: p.name, plan: p.plan, via: req.user.via });
+    res.json({ id: req.user.id, name: p.name, plan: p.plan, email: p.email, image: p.image, via: req.user.via });
   });
 
   // 1. the app asks for a code to show the user

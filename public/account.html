@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Your account · Popsync</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="style.css" />
+  <style>
+    body { overflow: auto; }
+    .acct { max-width: 640px; margin: 0 auto; padding: 24px 16px 60px; display: flex; flex-direction: column; gap: 16px; }
+    .acct-top { display: flex; justify-content: space-between; align-items: center; }
+    .card { border: 1px solid var(--border); border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+    .card h2 { margin: 0; font: 600 16px var(--font-display); }
+    .me { display: flex; gap: 14px; align-items: center; }
+    .me img, .me .ph { width: 56px; height: 56px; border-radius: 50%; background: var(--border); object-fit: cover; }
+    .me b { font-size: 18px; } .me small { color: var(--text-3); display: block; }
+    .pill { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--border); text-transform: uppercase; }
+    .li { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 14px; }
+    .li span small { color: var(--text-3); display: block; }
+    .bar { height: 6px; border-radius: 4px; background: var(--border); overflow: hidden; } .bar i { display: block; height: 100%; background: var(--accent, #7c6cff); }
+    .row2 { display: flex; gap: 8px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <main class="acct">
+    <div class="acct-top"><a href="/" class="wordmark"><svg class="mark"><use href="icons.svg#mark" /></svg>Popsync</a><a class="btn sm" href="/app">Open app</a></div>
+    <div id="out" class="card hidden"><h2>Sign in to Popsync</h2><p class="hint">An account lets you host parties, keep a private library and use the Windows app. Joining a friend's party never needs one.</p><div id="signin"></div></div>
+    <div id="inn" class="hidden" style="display:flex;flex-direction:column;gap:16px">
+      <div class="card"><div class="me"><img id="avatar" alt="" /><div><b id="uname"></b> <span id="uplan" class="pill"></span><small id="uemail"></small></div></div>
+        <div class="row2"><button id="manage" class="btn sm">Manage profile and security</button><button id="signout" class="btn sm ghost">Sign out</button></div></div>
+      <div class="card"><h2>Your devices</h2><p class="hint">Apps you signed in with. Remove one to sign it out.</p><div id="devs"></div><p class="hint">To add the Windows app: open it, and approve the code it shows.</p></div>
+      <div class="card"><h2>Private library</h2><div class="bar"><i id="libBar" style="width:0"></i></div><p id="libTxt" class="hint"></p><div id="libItems"></div></div>
+      <div class="card"><h2>Watch history on this device</h2><div id="hist"></div></div>
+    </div>
+    <p id="off" class="hint hidden">Accounts are not switched on for this server yet.</p>
+  </main>
+  <script src="account.js"></script>
+  <script>
+  (async () => {
+    const A = window.popsyncAuth, $ = (s) => document.querySelector(s);
+    const mb = (n) => n / 1048576 >= 1024 ? (n / 1073741824).toFixed(1) + ' GB' : Math.round(n / 1048576) + ' MB';
+    const line = (main, sub, btn) => { const d = document.createElement('div'); d.className = 'li'; const s = document.createElement('span'); s.textContent = main; if (sub) { const m = document.createElement('small'); m.textContent = sub; s.appendChild(m); } d.appendChild(s); if (btn) d.appendChild(btn); return d; };
+    const button = (t, f) => { const b = document.createElement('button'); b.className = 'btn sm ghost'; b.textContent = t; b.onclick = f; return b; };
+    async function render() {
+      await A.ready;
+      if (!A.config().auth) { $('#off').classList.remove('hidden'); return; }
+      const on = await A.signedIn();
+      $('#out').classList.toggle('hidden', on); $('#inn').classList.toggle('hidden', !on);
+      if (!on) { $('#signin').textContent = ''; window.Clerk && window.Clerk.mountSignIn($('#signin')); return; }
+      const me = await (await A.fetch('/api/me')).json();
+      $('#uname').textContent = me.name; $('#uemail').textContent = me.email; $('#uplan').textContent = me.plan;
+      if (me.image) $('#avatar').src = me.image;
+      $('#manage').onclick = () => window.Clerk.openUserProfile();
+      $('#signout').onclick = () => A.signOut();
+      const devs = await (await A.fetch('/api/devices')).json();
+      $('#devs').textContent = '';
+      if (!devs.length) $('#devs').appendChild(line('No apps linked yet'));
+      devs.forEach((d) => $('#devs').appendChild(line(d.name, 'Linked ' + new Date(d.created).toLocaleDateString(), button('Remove', async () => { await A.fetch('/api/devices/' + d.id, { method: 'DELETE' }); render(); }))));
+      const lib = await (await A.fetch('/api/library')).json();
+      $('#libBar').style.width = Math.min(100, (lib.used / lib.quota) * 100) + '%';
+      $('#libTxt').textContent = `${mb(lib.used)} of ${mb(lib.quota)} used. Only you can see these.`;
+      $('#libItems').textContent = '';
+      lib.items.forEach((it) => $('#libItems').appendChild(line(it.name, mb(it.size), button('Delete', async () => { await A.fetch('/api/library/' + it.id, { method: 'DELETE' }); render(); }))));
+      const h = JSON.parse(localStorage.getItem('wt-history') || '[]');
+      $('#hist').textContent = '';
+      if (!h.length) $('#hist').appendChild(line('Nothing watched yet'));
+      h.slice(0, 20).forEach((x) => $('#hist').appendChild(line(x.title || 'Untitled', new Date(x.at).toLocaleDateString() + (x.with && x.with.length ? ' · with ' + x.with.join(', ') : ''))));
+    }
+    A.onChange(render); render();
+  })();
+  </script>
+</body>
+</html>
