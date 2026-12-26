@@ -415,9 +415,11 @@
   const screenVideo = $('#screenVideo');
   let userMuted = false;
   const vol = $('#volume');
+  let dubOn = localStorage.getItem('wt-dub') === '1'; // speak the chosen subtitle track aloud (see Dub below)
   vol.value = localStorage.getItem('wt-vol') || 1;
   function applyVolume() {
-    video.volume = screenVideo.volume = Number(vol.value);
+    video.volume = Number(vol.value) * (dubOn ? 0.2 : 1); // lower the original voices while the dub speaks
+    screenVideo.volume = Number(vol.value);
     video.muted = userMuted;
     screenVideo.muted = userMuted || !!localStream;
     $('#muteBtn').innerHTML = icon(userMuted || Number(vol.value) === 0 ? 'mute' : 'volume');
@@ -556,6 +558,7 @@
     $('#aiSubBtn').classList.toggle('hidden', !(features.ai && isHost()));
   }
   function applySub() {
+    loadDubCues();
     video.querySelectorAll('track').forEach((t) => t.remove());
     if (!subSel.value || !room) return;
     const t = document.createElement('track');
@@ -586,6 +589,68 @@
     const j = await r.json().catch(() => ({}));
     if (!r.ok) toast(j.error || 'Could not start');
   };
+
+  // ---------- Dub: your own device speaks the chosen subtitle track (nothing heavy runs on the server) ----------
+  const DUB_LANG = { hindi: 'hi-IN', english: 'en', tamil: 'ta-IN', telugu: 'te-IN', bengali: 'bn-IN', marathi: 'mr-IN', punjabi: 'pa-IN' };
+  const dubBtn = $('#dubBtn');
+  let dubCues = [];
+  let dubLang = null;
+  let dubIdx = -1;
+  const toSec = (t) => t.split(':').reduce((s, x) => s * 60 + parseFloat(x), 0);
+  let dubSubId = null;
+  async function loadDubCues() {
+    if (dubSubId === (subSel.value || null) && (dubCues.length || !subSel.value)) return; // room updates fire often
+    dubSubId = subSel.value || null;
+    dubCues = [];
+    dubLang = null;
+    dubIdx = -1;
+    speechSynthesis.cancel();
+    const sub = room && room.subs && room.subs.find((s) => s.id === subSel.value);
+    dubLang = sub ? DUB_LANG[sub.label.split(/[ (]/)[0].toLowerCase()] || null : null;
+    dubBtn.classList.toggle('hidden', !dubLang || !('speechSynthesis' in window));
+    applyVolume();
+    if (!dubLang) return;
+    try {
+      const txt = await (await fetch(`/s/${room.code}/${sub.id}`)).text();
+      dubCues = txt.split(/\n{2,}/).map((b) => {
+        const m = b.match(/([\d:.]+) --> ([\d:.]+)\n([\s\S]+)/);
+        return m ? { s: toSec(m[1]), e: toSec(m[2]), t: m[3].replace(/\n/g, ' ') } : null;
+      }).filter(Boolean);
+    } catch {}
+  }
+  function renderDubBtn() {
+    dubBtn.textContent = dubOn ? 'Dub on' : 'Dub off';
+    dubBtn.classList.toggle('on', dubOn);
+    applyVolume();
+  }
+  dubBtn.onclick = () => {
+    dubOn = !dubOn;
+    localStorage.setItem('wt-dub', dubOn ? '1' : '0');
+    speechSynthesis.cancel();
+    renderDubBtn();
+    if (dubOn) toast('Dub is spoken by your device. Use headphones so it does not echo.');
+  };
+  video.addEventListener('seeking', () => { dubIdx = -1; speechSynthesis.cancel(); });
+  video.addEventListener('pause', () => speechSynthesis.cancel());
+  setInterval(() => {
+    if (!dubOn || !dubCues.length || video.paused || !('speechSynthesis' in window)) return;
+    const t = video.currentTime;
+    const i = dubCues.findIndex((c) => t >= c.s && t < c.e);
+    if (i < 0 || i === dubIdx) return;
+    dubIdx = i;
+    const c = dubCues[i];
+    if (t - c.s > 1.5) return; // joined mid-line: wait for the next one
+    const u = new SpeechSynthesisUtterance(c.t);
+    u.lang = dubLang;
+    const v = speechSynthesis.getVoices().find((x) => x.lang.replace('_', '-').toLowerCase().startsWith(dubLang.toLowerCase().slice(0, 2)));
+    if (v) u.voice = v;
+    // speak faster when the line is long for its time slot, so it ends with the scene
+    const need = c.t.length / 14; // about 14 characters per second at normal speed
+    u.rate = Math.min(1.8, Math.max(0.85, need / Math.max(0.5, c.e - c.s)));
+    speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  }, 120);
+  renderDubBtn();
 
   // ---------- watch history (stored only on this device) ----------
   let loggedKey = null;

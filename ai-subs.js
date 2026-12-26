@@ -5,7 +5,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const KEY = process.env.OPENAI_API_KEY || '';
+// Free option: GROQ_API_KEY (console.groq.com). Paid option: OPENAI_API_KEY. Both speak the same API.
+const GROQ = process.env.GROQ_API_KEY || '';
+const KEY = GROQ || process.env.OPENAI_API_KEY || '';
+const BASE = GROQ ? 'https://api.groq.com/openai/v1' : 'https://api.openai.com/v1';
+const STT_MODEL = GROQ ? 'whisper-large-v3-turbo' : 'whisper-1';
+const CHAT_MODEL = GROQ ? 'llama-3.3-70b-versatile' : 'gpt-4o-mini';
 const enabled = () => !!KEY;
 
 // SRT or VTT text -> [{start, end, text}] (times as strings "HH:MM:SS.mmm")
@@ -40,7 +45,7 @@ const run = (cmd, args) => new Promise((resolve, reject) => {
 });
 
 async function openai(pathname, init) {
-  const r = await fetch('https://api.openai.com/v1' + pathname, { ...init, headers: { Authorization: 'Bearer ' + KEY, ...(init.headers || {}) } });
+  const r = await fetch(BASE + pathname, { ...init, headers: { Authorization: 'Bearer ' + KEY, ...(init.headers || {}) } });
   if (!r.ok) throw new Error('AI service error ' + r.status);
   return r;
 }
@@ -54,7 +59,7 @@ async function translateCues(cues, language) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: 'gpt-4o-mini',
+        model: CHAT_MODEL,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: `Translate movie subtitles into natural, spoken ${language} (as a native speaker would say it, not word for word). Keep each line short. Reply as JSON: {"lines": [...]} with exactly ${batch.length} strings in the same order.` },
@@ -78,10 +83,11 @@ async function generateSubtitles(videoPath, language) {
     if (fs.statSync(audio).size > 24 * 1024 * 1024) throw new Error('Movie is too long for one pass (over about 2 hours)');
     const form = new FormData();
     form.append('file', new Blob([fs.readFileSync(audio)]), 'audio.mp3');
-    form.append('model', 'whisper-1');
-    form.append('response_format', 'srt');
-    const srt = await (await openai('/audio/transcriptions', { method: 'POST', body: form })).text();
-    const cues = parseCues(srt);
+    form.append('model', STT_MODEL);
+    form.append('response_format', 'verbose_json');
+    const data = await (await openai('/audio/transcriptions', { method: 'POST', body: form })).json();
+    const ts = (sec) => new Date(Math.max(0, sec) * 1000).toISOString().slice(11, 23);
+    const cues = (data.segments || []).map((g) => ({ start: ts(g.start), end: ts(g.end), text: String(g.text).trim() })).filter((c) => c.text);
     if (!cues.length) throw new Error('No speech found');
     return toVtt(await translateCues(cues, language));
   } finally {

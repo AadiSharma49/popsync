@@ -17,12 +17,28 @@ const RECONNECT_GRACE_MS = 30_000; // keep a disconnected member's seat this lon
 const MAX_CHAT = 5000;
 
 const app = express();
+app.set('trust proxy', 1); // behind Render's proxy, so rate limits see the real client IP
 const server = http.createServer(app);
 const io = new Server(server);
 
 const PUBLIC = path.join(__dirname, 'public');
 app.get('/app', (_req, res) => res.sendFile(path.join(PUBLIC, 'app.html')));
 // short invite links: /join/ABC123
+// basic abuse protection: security headers and a small per-IP limit on the API
+app.use((req, res, next) => {
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' });
+  next();
+});
+const hits = new Map();
+setInterval(() => hits.clear(), 60 * 1000).unref();
+app.use('/api', (req, res, next) => {
+  const ip = req.ip;
+  const n = (hits.get(ip) || 0) + 1;
+  hits.set(ip, n);
+  if (n > 60) return res.status(429).json({ error: 'Too many requests. Wait a minute.' });
+  next();
+});
+
 app.get('/join/:code', (req, res) =>
   res.redirect(`/app?room=${encodeURIComponent(String(req.params.code).toUpperCase().slice(0, 6))}`));
 app.use(express.static(PUBLIC));
@@ -108,7 +124,7 @@ app.get('/api/features', (_, res) => res.json({ ai: aiSubs.enabled() }));
 app.post('/api/ai/subtitles', async (req, res) => {
   const room = rooms.get(String(req.query.room || '').toUpperCase());
   if (!room || room.hostId !== String(req.query.client || '')) return res.status(403).json({ error: 'Only the host can do this' });
-  if (!aiSubs.enabled()) return res.status(501).json({ error: 'AI is not set up on this server (set OPENAI_API_KEY)' });
+  if (!aiSubs.enabled()) return res.status(501).json({ error: 'AI is not set up on this server (set GROQ_API_KEY, which is free)' });
   const m = room.media && /^\/u\/([a-f0-9-]{36}\.\w+)$/.exec(room.media.url || '');
   if (!m || !room.uploads.includes(m[1])) return res.status(400).json({ error: 'Upload the movie to the room first' });
   const language = ['Hindi', 'English', 'Tamil', 'Telugu', 'Bengali', 'Marathi', 'Punjabi'].includes(req.query.lang) ? req.query.lang : 'Hindi';
