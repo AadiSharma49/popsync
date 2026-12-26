@@ -7,7 +7,7 @@ Most tools are either screen share (blurry, one person's bandwidth) or a browser
 1. **Hosted** movie: host uploads once, everyone streams it from the server (browser, Windows app, Android app). Sharp, nothing to install.
 2. **Sync mode** for DRM services (JioHotstar, Netflix, Prime...): everyone plays it in their own account. Popsync gives ready check, countdown, pause/seek cues, shared clock.
 3. **Live share** for anything else (NetMirror-style sites): screen share through the Windows or Android app.
-On top of that: a per-person language layer (subtitles for everyone, plus on-device Hindi voice "Dub"), scheduled party lobby, Sync button for late joiners, local watch history.
+On top of that: **auto-wait** (if anyone's video stalls, the whole room pauses and resumes together, so nobody misses a scene), **live reactions** (floating emojis everyone sees), a per-person language layer (subtitles for everyone, plus on-device Hindi voice "Dub"), scheduled party lobby, Sync button for late joiners, local watch history.
 
 ## Files
 | File | Purpose |

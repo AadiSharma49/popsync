@@ -315,3 +315,11 @@ video::cue { font-family: var(--font); background: rgba(0, 0, 0, 0.65); }
 .auth-card{background:var(--panel,#17171d);color:inherit;border-radius:16px;padding:22px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:12px;align-items:center;text-align:center}
 .auth-card h2{margin:0}
 #libList .row{margin:6px 0;align-items:center}
+
+.video-box { position: relative; }
+.react-bar { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 4px; opacity: .25; transition: opacity .2s; z-index: 5; }
+.video-box:hover .react-bar, .react-bar:focus-within { opacity: 1; }
+.react-bar button { background: rgba(0,0,0,.45); border: 0; border-radius: 50%; width: 34px; height: 34px; font-size: 18px; cursor: pointer; }
+.react-bar button:active { transform: scale(1.25); }
+.float-react { position: absolute; bottom: 14%; font-size: 34px; pointer-events: none; z-index: 6; animation: floatUp 2.5s ease-out forwards; }
+@keyframes floatUp { from { transform: translateY(0) scale(.6); opacity: 1; } to { transform: translateY(-220px) scale(1.2); opacity: 0; } }

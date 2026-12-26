@@ -355,6 +355,7 @@ io.on('connection', (socket) => {
   socket.on('playback:update', ({ action, position } = {}) => {
     if (!room || !canControl(room, clientId)) return;
     const pb = room.playback;
+    room.heldForBuffer = false;
     const pos = Number.isFinite(position) ? Math.max(0, position) : currentPosition(pb);
     if (action === 'play') {
       pb.playing = true;
@@ -454,6 +455,41 @@ io.on('connection', (socket) => {
     });
   });
 
+  // Live emoji reactions: relayed to the room, max ~4 per second per person.
+  const REACTIONS = new Set(['😂', '😮', '😢', '❤️', '🔥', '👏']);
+  let lastReact = [];
+  socket.on('react', (emoji) => {
+    if (!room || !REACTIONS.has(emoji)) return;
+    const now = Date.now();
+    lastReact = lastReact.filter((t) => now - t < 1000);
+    if (lastReact.length >= 4) return;
+    lastReact.push(now);
+    io.to(room.code).emit('react', { emoji, from: me().name, fromId: clientId });
+  });
+
+  // Auto-wait: if someone's video is stalling, hold everyone and resume together.
+  socket.on('buffer:state', (waiting) => {
+    if (!room || !room.media) return;
+    room.waiters = room.waiters || new Set();
+    const had = room.waiters.size > 0;
+    if (waiting) room.waiters.add(clientId); else room.waiters.delete(clientId);
+    const pb = room.playback;
+    if (!had && room.waiters.size && pb.playing) {
+      pb.position = currentPosition(pb);
+      pb.playing = false;
+      pb.updatedAt = Date.now();
+      room.heldForBuffer = true;
+      io.to(room.code).emit('playback:state', playbackPayload(room, { action: 'pause', by: 'auto' }));
+      system(room, `Paused: waiting for ${me().name} to load`);
+    } else if (had && !room.waiters.size && room.heldForBuffer) {
+      room.heldForBuffer = false;
+      pb.playing = true;
+      pb.updatedAt = Date.now();
+      io.to(room.code).emit('playback:state', playbackPayload(room, { action: 'play', by: 'auto' }));
+      system(room, 'Everyone is ready, resuming');
+    }
+  });
+
   socket.on('chat:send', (text) => {
     if (!room) return;
     text = String(text || '').trim().slice(0, 1000);
@@ -504,6 +540,12 @@ io.on('connection', (socket) => {
     const m = me();
     if (!m || m.socketId !== socket.id) return;
     m.online = false;
+    if (room.waiters && room.waiters.delete(clientId) && !room.waiters.size && room.heldForBuffer) {
+      room.heldForBuffer = false;
+      room.playback.playing = true;
+      room.playback.updatedAt = Date.now();
+      io.to(room.code).emit('playback:state', playbackPayload(room, { action: 'play', by: 'auto' }));
+    }
     if (room.screen && room.screen.sharerId === m.id) {
       system(room, `${m.name} stopped sharing`);
       room.screen = null;

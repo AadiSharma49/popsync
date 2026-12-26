@@ -1082,6 +1082,44 @@
     $('#messages').scrollTop = $('#messages').scrollHeight;
   }
 
+  // ---- reactions: floating emojis everyone sees ----
+  function floatEmoji(emoji, who) {
+    const box = document.querySelector('.video-box');
+    if (!box) return;
+    const el = document.createElement('div');
+    el.className = 'float-react';
+    el.textContent = emoji;
+    el.title = who || '';
+    el.style.left = 10 + Math.random() * 70 + '%';
+    box.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+  }
+  socket.on('react', (r) => floatEmoji(r.emoji, r.from));
+  document.querySelectorAll('#reactBar button').forEach((b) => {
+    b.onclick = () => socket.emit('react', b.textContent);
+  });
+
+  // ---- auto-wait: tell the room when my video is stalling ----
+  let iAmWaiting = false;
+  function reportBuffer(w) {
+    if (w === iAmWaiting) return;
+    iAmWaiting = w;
+    socket.emit('buffer:state', w);
+  }
+  let stallTimer = null;
+  video.addEventListener('waiting', () => {
+    if (!playback || !playback.playing) return;
+    clearTimeout(stallTimer);
+    stallTimer = setTimeout(() => { if (video.readyState < 3) reportBuffer(true); }, 1200);
+  });
+  ['playing', 'canplay', 'canplaythrough'].forEach((ev) => video.addEventListener(ev, () => {
+    clearTimeout(stallTimer);
+    if (video.readyState >= 3) reportBuffer(false);
+  }));
+  // after a hold the room is paused; once I can play again, tell the server
+  setInterval(() => { if (iAmWaiting && hasVideo() && video.readyState >= 3) reportBuffer(false); }, 1000);
+  socket.on('connect', () => { iAmWaiting = false; });
+
   $('#chatForm').onsubmit = (e) => {
     e.preventDefault();
     const input = $('#chatInput');
