@@ -21,18 +21,28 @@
       </button>
     </div>
     <div class="window home-card">
-      <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><span class="title">New watch party</span></div>
+      <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><span class="title">Popsync</span></div>
       <div class="home-body">
-        <h1>Start a watch party</h1>
+        <h1>Watch together</h1>
         <p class="sub">Same film, your own screens, in sync.</p>
 
         <label class="field">
           <span>Your name</span>
           <input id="nameInput" maxlength="30" placeholder="e.g. Aadi" autocomplete="nickname" />
         </label>
-        <button id="createBtn" class="btn primary lg block">Create a room</button>
 
-        <div class="divider"><span>or join one</span></div>
+        <div class="choice">
+          <button id="soloBtn" class="btn block">Watch free movies<small>No account needed. Just you.</small></button>
+        </div>
+
+        <div class="choice host">
+          <h3>Host a party</h3>
+          <input id="partyTitle" maxlength="60" placeholder="Party name (optional), e.g. Friday anime night" />
+          <label class="check"><input id="partyOpen" type="checkbox" /> Let everyone play, pause and seek</label>
+          <button id="createBtn" class="btn primary lg block">Host a party<small id="hostNote">Account needed. Friends join free with a link.</small></button>
+        </div>
+
+        <div class="divider"><span>or join a friend</span></div>
 
         <div class="row">
           <input id="codeInput" maxlength="6" placeholder="Room code" autocapitalize="characters" />

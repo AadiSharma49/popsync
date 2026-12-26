@@ -111,7 +111,8 @@ const socketGate = async (socket, next) => {
   const a = socket.handshake.auth || {};
   const u = await userFromToken(a.token);
   const isApp = !!a.app;
-  if (!u && (LOGIN_REQUIRED || (isApp && enabled && APPS_NEED_PRO))) return next(new Error('login'));
+  // Apps always need an account (the website does not). Only enforced once Clerk is configured.
+  if (!u && enabled && (LOGIN_REQUIRED || (isApp && process.env.APPS_NEED_LOGIN !== '0'))) return next(new Error('login'));
   if (u && isApp && APPS_NEED_PRO && (await profile(u.id)).plan !== 'pro') return next(new Error('pro'));
   socket.data.user = u;
   next();

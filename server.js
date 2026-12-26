@@ -69,7 +69,7 @@ const UPLOAD_NAME = /^[a-f0-9-]{36}\.(mp4|webm|mov|m4v|mkv)$/;
 app.post('/api/upload', (req, res) => {
   const room = rooms.get(String(req.query.room || '').toUpperCase());
   const cid = String(req.query.client || '');
-  if (!room || room.hostId !== cid) return res.status(403).json({ error: 'Only the host can upload' });
+  if (!room || room.solo || room.hostId !== cid) return res.status(403).json({ error: 'Only the host of a party can upload' });
   const ext = path.extname(String(req.query.name || '')).toLowerCase();
   if (!UPLOAD_EXT.has(ext)) return res.status(400).json({ error: 'Use an mp4, webm, mov or mkv file' });
   if (Number(req.headers['content-length']) > MAX_UPLOAD) return res.status(413).json({ error: 'File is over 3 GB' });
@@ -125,6 +125,24 @@ app.get('/s/:code/:id', (req, res) => {
   res.type('text/vtt').send(sub.vtt);
 });
 app.get('/api/features', (_, res) => res.json({ ai: aiSubs.enabled() }));
+const AUTO_LANGS = ['English', 'Hindi'];
+/** Subtitles are made automatically as soon as an uploaded movie is picked (needs GROQ_API_KEY + ffmpeg). */
+async function autoSubtitles(room) {
+  if (!aiSubs.enabled() || room.solo || !room.media) return;
+  const m = /^\/u\/([a-f0-9-]{36}\.\w+)$/.exec(room.media.url || '');
+  if (!m || !room.uploads.includes(m[1]) || room.autoSubFor === m[1]) return;
+  room.autoSubFor = m[1];
+  system(room, 'Making English and Hindi subtitles automatically. They appear in the CC menu in a few minutes.');
+  try {
+    const out = await aiSubs.generateMany(path.join(UPLOAD_DIR, m[1]), AUTO_LANGS);
+    if (rooms.get(room.code) !== room || !room.media || room.media.url !== '/u/' + m[1]) return;
+    for (const o of out) addSub(room, `${o.language} (auto)`, o.vtt);
+    system(room, 'Subtitles are ready. Choose yours in the CC menu.');
+  } catch (e) {
+    room.autoSubFor = null;
+    system(room, 'Automatic subtitles failed: ' + e.message);
+  }
+}
 app.post('/api/ai/subtitles', async (req, res) => {
   const room = rooms.get(String(req.query.room || '').toUpperCase());
   if (!room || room.hostId !== String(req.query.client || '')) return res.status(403).json({ error: 'Only the host can do this' });
@@ -182,6 +200,8 @@ function publicRoom(room) {
     hostId: room.hostId,
     controlMode: room.controlMode,
     controllers: [...room.controllers],
+    solo: !!room.solo,
+    title: room.title || '',
     members: [...room.members.values()].map((m) => ({ id: m.id, name: m.name, online: m.online })),
     media: room.media,
     startsAt: room.startsAt,
@@ -282,13 +302,17 @@ io.on('connection', (socket) => {
   // Clock sync: client measures round trip and offset against server time.
   socket.on('time:ping', (_, ack) => typeof ack === 'function' && ack(Date.now()));
 
-  socket.on('room:create', ({ name, clientId: id } = {}, ack) => {
+  socket.on('room:create', ({ name, clientId: id, solo, title, open } = {}, ack) => {
     if (typeof ack !== 'function') return;
+    // Free movies on your own: no account. Hosting a party for friends: account required.
+    if (!solo && auth.enabled && !socket.data.user) return ack({ ok: false, error: 'login' });
     const code = newRoomCode();
     const r = {
       code,
       hostId: String(id),
-      controlMode: 'private',
+      controlMode: open && !solo ? 'public' : 'private',
+      solo: !!solo,
+      title: String(title || '').trim().slice(0, 60),
       controllers: new Set(),
       members: new Map(),
       media: null,
@@ -308,6 +332,7 @@ io.on('connection', (socket) => {
     if (typeof ack !== 'function') return;
     const r = rooms.get(String(code || '').toUpperCase().trim());
     if (!r) return ack({ ok: false, error: 'Room not found. Check the code.' });
+    if (r.solo && !r.members.has(String(id))) return ack({ ok: false, error: 'That is a private screening. Ask your friend to host a party instead.' });
     enter(r, String(id), cleanName(name), ack);
   });
 
@@ -318,6 +343,7 @@ io.on('connection', (socket) => {
     const platform = type === 'platform' ? (PLATFORMS.has(media.platform) ? media.platform : 'other') : null;
     const url = type === 'file' ? null : httpUrl(media.url);
     if (type === 'url' && !url) return;
+    if (room.solo && !(type === 'url' && url.startsWith('/media/'))) return; // solo = free movies only
     if (url && url.startsWith('/lib/') && !library.owns(socket.data.user && socket.data.user.id, url.slice(5))) return; // only the owner can play from their own library
     room.media = {
       type,
@@ -333,6 +359,7 @@ io.on('connection', (socket) => {
     room.playback = { playing: false, position: 0, updatedAt: Date.now(), rate: 1 };
     system(room, `${me().name} picked "${room.media.title || 'a video'}"`);
     broadcastRoom(room);
+    autoSubtitles(room);
     io.to(room.code).emit('playback:state', playbackPayload(room, { action: 'load' }));
   });
 

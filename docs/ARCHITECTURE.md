@@ -38,6 +38,7 @@ No server GPU. The AI step only makes a translated subtitle track (cheap, one pa
 - Streaming copyrighted films you do not own rights to is the host's responsibility; add terms and a takedown contact before public launch.
 
 ## Accounts, devices, private library
+**Who needs an account:** watching free movies on the website (private "solo" room, free catalog only): no. Joining a friend's party with a code or link: no. Hosting a party: yes. Windows app: yes, for everything (once Clerk keys are set; `APPS_NEED_LOGIN=0` turns that off). Subtitles: made automatically (English + Hindi) when the host picks an uploaded movie, if `GROQ_API_KEY` and ffmpeg are available on the server.
 - `auth.js`: Clerk sign-in on the website. Apps (Windows) never ask for a password: they show a code, the user approves it on `/link` in their browser, and the app gets its own revocable device token (stored hashed in `.data/devices.json`). `LOGIN_REQUIRED=1` forces sign-in for everyone; `APPS_NEED_PRO=1` makes the apps need a Clerk user whose `publicMetadata.plan` is `"pro"`.
 - `library.js`: each account has a private library (`.data/library/<hash of user>/`, 2 GB default quota via `LIB_QUOTA_MB`). Only the owner can list, delete or play it. When the owner puts an item on in a room, people in that room can stream it only while it is the room's current movie.
 - Android: the native app still joins without an account. Adding the same device-link sign-in to the Kotlin app is the next step.

@@ -323,3 +323,14 @@ video::cue { font-family: var(--font); background: rgba(0, 0, 0, 0.65); }
 .react-bar button:active { transform: scale(1.25); }
 .float-react { position: absolute; bottom: 14%; font-size: 34px; pointer-events: none; z-index: 6; animation: floatUp 2.5s ease-out forwards; }
 @keyframes floatUp { from { transform: translateY(0) scale(.6); opacity: 1; } to { transform: translateY(-220px) scale(1.2); opacity: 0; } }
+
+.choice { margin-top: 14px; }
+.choice .btn small { display: block; font-weight: 400; font-size: 12px; opacity: .7; margin-top: 2px; }
+.choice.host { padding: 14px; border: 1px solid var(--border); border-radius: 12px; display: flex; flex-direction: column; gap: 10px; }
+.choice.host h3 { margin: 0; font: 600 15px var(--font-display); }
+.choice.host input[type=text], .choice.host input:not([type]) { width: 100%; }
+.check { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--text-2); }
+.solo-room #inviteBtn, .solo-room #shareBtn, .solo-room #scheduleBox, .solo-room #sourceTabs button:not([data-src=free]) { display: none; }
+.choice .btn { flex-direction: column; height: auto; padding-top: 10px; padding-bottom: 10px; gap: 0; }
+.check input[type=checkbox] { width: 16px; height: 16px; flex: none; padding: 0; }
+.check { justify-content: flex-start; }

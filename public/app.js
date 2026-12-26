@@ -1240,6 +1240,8 @@
   // ---------- room lifecycle ----------
   function renderRoom() {
     $('#roomCode').textContent = room.code;
+    $('#room').classList.toggle('solo-room', !!room.solo);
+    document.title = room.title ? `${room.title} · Popsync` : 'Popsync';
     syncMediaWithRoom();
     syncScreen();
     renderSource();
@@ -1289,18 +1291,49 @@
     return name;
   };
 
-  $('#createBtn').onclick = async () => {
+  let pendingHost = null; // a "host" click waiting for sign-in to finish
+  async function createRoom(solo) {
     const name = getName();
     if (!name) return;
-    const res = await emitAck('room:create', { name, clientId });
-    if (!res.ok) return;
+    const res = await emitAck('room:create', {
+      name, clientId, solo,
+      title: solo ? '' : $('#partyTitle').value,
+      open: !solo && $('#partyOpen').checked,
+    });
+    if (!res.ok) {
+      if (res.error === 'login') {
+        pendingHost = { solo };
+        $('#homeError').textContent = '';
+        A.signIn('Sign in to host a party. Friends can join without an account.');
+        return;
+      }
+      $('#homeError').textContent = res.error || 'Could not start';
+      return;
+    }
+    pendingHost = null;
     await enterRoom(res);
+    $('#room').classList.toggle('solo-room', !!solo);
+    if (!solo) {
+      // the party is ready: put the invite link on the clipboard straight away
+      const link = `${location.origin}/join/${room.code}`;
+      navigator.clipboard && navigator.clipboard.writeText(link).then(() => toast('Party created. Invite link copied, send it to your friends.')).catch(() => {});
+    } else toast('Pick a free film below. Want friends? Host a party instead.');
     // deep links from the landing page: /app?create=1&movie=sintel or &mode=platform
     const film = CATALOG.find((f) => f.id === startMovie);
     if (film) pickFree(film);
-    if (['platform', 'file', 'link', 'free'].includes(startMode)) showSourcePane(startMode);
-    if (startMode === 'screen') $('#shareBtn').scrollIntoView({ behavior: 'smooth' });
-  };
+    if (['platform', 'file', 'link', 'free'].includes(startMode) && !solo) showSourcePane(startMode);
+    if (solo) showSourcePane('free');
+    if (startMode === 'screen' && !solo) $('#shareBtn').scrollIntoView({ behavior: 'smooth' });
+  }
+  $('#createBtn').onclick = () => createRoom(false);
+  $('#soloBtn').onclick = () => createRoom(true);
+  // after sign-in the socket reconnects: carry on hosting
+  socket.on('connect', () => { if (pendingHost && !room) setTimeout(() => A.signedIn().then((on) => on && createRoom(pendingHost.solo)), 200); });
+  A.ready.then(async () => {
+    const c = A.config();
+    if (!c.auth) return $('#hostNote').textContent = 'Friends join free with a link.';
+    if (await A.signedIn()) $('#hostNote').textContent = 'Friends join free with a link.';
+  });
   const startParams = new URLSearchParams(location.search);
   const startMovie = startParams.get('movie');
   const startMode = startParams.get('mode');
@@ -1460,7 +1493,7 @@
     if (savedName && !resuming) $('#joinBtn').click();
     else $('#nameInput').focus();
   } else if (startParams.get('create') && !resuming) {
-    if (savedName) $('#createBtn').click();
+    if (savedName) (startParams.get('movie') ? $('#soloBtn') : $('#createBtn')).click();
     else $('#nameInput').focus();
   }
 })();

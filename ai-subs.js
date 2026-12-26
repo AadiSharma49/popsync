@@ -77,6 +77,11 @@ async function translateCues(cues, language) {
 
 // videoPath -> VTT string in `language`
 async function generateSubtitles(videoPath, language) {
+  return (await generateMany(videoPath, [language]))[0].vtt;
+}
+
+/** One transcription, then a translated track per language: [{language, vtt}] */
+async function generateMany(videoPath, languages) {
   const audio = path.join(os.tmpdir(), 'popsync-' + path.basename(videoPath) + '.mp3');
   try {
     await run('ffmpeg', ['-y', '-i', videoPath, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '24k', audio]);
@@ -89,10 +94,12 @@ async function generateSubtitles(videoPath, language) {
     const ts = (sec) => new Date(Math.max(0, sec) * 1000).toISOString().slice(11, 23);
     const cues = (data.segments || []).map((g) => ({ start: ts(g.start), end: ts(g.end), text: String(g.text).trim() })).filter((c) => c.text);
     if (!cues.length) throw new Error('No speech found');
-    return toVtt(await translateCues(cues, language));
+    const out = [];
+    for (const language of languages) out.push({ language, vtt: toVtt(await translateCues(cues, language)) });
+    return out;
   } finally {
     fs.rm(audio, { force: true }, () => {});
   }
 }
 
-module.exports = { enabled, parseCues, toVtt, generateSubtitles };
+module.exports = { enabled, parseCues, toVtt, generateSubtitles, generateMany };
