@@ -2,7 +2,14 @@
 (() => {
   const $ = (s) => document.querySelector(s);
   const icon = (name) => `<svg class="i"><use href="icons.svg#${name}" /></svg>`;
-  const socket = io();
+  const A = window.popsyncAuth;
+  // the token is fetched fresh on every (re)connect, so a signed-in user stays signed in
+  const socket = io({ auth: async (cb) => { await A.ready; cb({ token: await A.token(), app: A.isApp }); } });
+  socket.on('connect_error', (e) => {
+    if (e.message === 'login') A.signIn(A.isApp ? 'Sign in to use the app' : 'Sign in to start or join a party');
+    else if (e.message === 'pro') A.notice('Pro members only', 'The Windows and Android apps are part of Popsync Pro. You can always watch free in your browser at the website.');
+  });
+  A.onChange(() => { socket.disconnect().connect(); renderAccount(); renderLibrary(); });
 
   // ---------- identity (per tab, survives refresh) ----------
   const uid = () =>
@@ -795,7 +802,7 @@
     if (room.media.type === 'url') {
       localMediaKey = key;
       const webmOk = video.canPlayType('video/webm; codecs="vp9"');
-      video.src = room.media.alt && !webmOk ? room.media.alt : room.media.url;
+      video.src = room.media.alt && !webmOk ? room.media.alt : room.media.url + (room.media.url.startsWith('/lib/') ? `?room=${room.code}` : '');
       if (room.media.poster) video.poster = room.media.poster;
     } else if (room.media.type === 'platform') {
       localMediaKey = key; // nothing to load: everyone plays in their own app
@@ -1296,6 +1303,7 @@
     renderRoom();
     $('#scheduleBox').classList.toggle('hidden', !isHost());
     renderSubs();
+    renderStory();
     recordHistory();
     if (!wasController && canControl()) toast('You can now control playback');
   });
@@ -1329,6 +1337,108 @@
     const name = localStorage.getItem('wt-name');
     if (code && name) join(code, name);
   });
+
+  // ---------- AI story ----------
+  const LANG_CODE = { Hindi: 'hi-IN', English: 'en', Tamil: 'ta-IN', Telugu: 'te-IN', Bengali: 'bn-IN', Marathi: 'mr-IN', Punjabi: 'pa-IN' };
+  let storyVoice = false;
+  let spokenScene = null;
+  $('#storyMake').onclick = async () => {
+    const btn = $('#storyMake');
+    btn.disabled = true;
+    btn.textContent = 'Writing…';
+    const r = await emitAck('story:make', { idea: $('#storyIdea').value, lang: $('#storyLang').value });
+    btn.disabled = false;
+    btn.textContent = 'Write the story';
+    if (r && r.error) toast(r.error);
+  };
+  $('#storyPrev').onclick = () => socket.emit('story:go', room.story.index - 1);
+  $('#storyNext').onclick = () => socket.emit('story:go', room.story.index + 1);
+  $('#storyEnd').onclick = () => socket.emit('story:end');
+  $('#storyVoice').onclick = () => {
+    storyVoice = !storyVoice;
+    spokenScene = null;
+    speechSynthesis.cancel();
+    renderStory();
+  };
+  function renderStory() {
+    const st = room && room.story;
+    $('#storyBox').classList.toggle('hidden', !st);
+    if (!st) return speechSynthesis.cancel();
+    const sc = st.scenes[st.index];
+    $('#storyTitle').textContent = st.title;
+    $('#storyPos').textContent = `Scene ${st.index + 1} of ${st.scenes.length}`;
+    $('#sceneTitle').textContent = sc.title;
+    $('#sceneText').textContent = sc.text;
+    const host = isHost();
+    $('#storyPrev').disabled = !host || st.index === 0;
+    $('#storyNext').disabled = !host || st.index === st.scenes.length - 1;
+    $('#storyEnd').classList.toggle('hidden', !isHost());
+    $('#storyVoice').textContent = 'Read aloud: ' + (storyVoice ? 'on' : 'off');
+    const key = st.title + st.index;
+    if (storyVoice && 'speechSynthesis' in window && spokenScene !== key) {
+      spokenScene = key;
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(sc.text);
+      u.lang = LANG_CODE[st.lang] || 'hi-IN';
+      const v = speechSynthesis.getVoices().find((x) => x.lang.toLowerCase().startsWith(u.lang.slice(0, 2)));
+      if (v) u.voice = v;
+      speechSynthesis.speak(u);
+    }
+  }
+
+  // ---------- account + private library ----------
+  const acct = $('#acctBtn');
+  async function renderAccount() {
+    await A.ready;
+    if (!A.config().auth) return acct.classList.add('hidden');
+    acct.classList.remove('hidden');
+    const on = await A.signedIn();
+    acct.textContent = on ? 'Sign out' : 'Sign in';
+    acct.onclick = () => (on ? A.signOut() : A.signIn());
+  }
+  const mb = (n) => (n / 1048576 >= 1024 ? (n / 1073741824).toFixed(1) + ' GB' : Math.round(n / 1048576) + ' MB');
+  async function renderLibrary() {
+    const list = $('#libList');
+    list.textContent = '';
+    await A.ready;
+    if (!A.config().auth || !(await A.signedIn())) {
+      $('#libInfo').textContent = A.config().auth ? 'Sign in to keep a private library.' : '';
+      return;
+    }
+    const r = await A.fetch('/api/library');
+    if (!r.ok) return;
+    const lib = await r.json();
+    $('#libInfo').textContent = `${mb(lib.used)} of ${mb(lib.quota)} used`;
+    lib.items.forEach((it) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const name = document.createElement('span');
+      name.textContent = `${it.name} (${mb(it.size)})`;
+      name.style.flex = '1';
+      const play = document.createElement('button');
+      play.className = 'btn sm';
+      play.textContent = 'Play';
+      play.onclick = () => socket.emit('media:set', { type: 'url', url: '/lib/' + it.id, title: it.name.replace(/\.[^.]+$/, '') });
+      const del = document.createElement('button');
+      del.className = 'btn sm ghost';
+      del.textContent = 'Delete';
+      del.onclick = async () => { await A.fetch('/api/library/' + it.id, { method: 'DELETE' }); renderLibrary(); };
+      row.append(name, play, del);
+      list.appendChild(row);
+    });
+  }
+  $('#libFile').onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    if (!f) return;
+    $('#libInfo').textContent = 'Uploading… keep this page open.';
+    const r = await A.fetch('/api/library?name=' + encodeURIComponent(f.name), { method: 'POST', body: f });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) toast(j.error || 'Upload failed');
+    renderLibrary();
+  };
+  renderAccount();
+  renderLibrary();
 
   // ---------- init ----------
   applyVolume();

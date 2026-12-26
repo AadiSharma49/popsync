@@ -95,4 +95,24 @@ async function generateSubtitles(videoPath, language) {
   }
 }
 
-module.exports = { enabled, parseCues, toVtt, generateSubtitles };
+// A short original story told as scenes (for "AI story" rooms)
+async function writeStory(idea, language) {
+  const r = await openai('/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: CHAT_MODEL,
+      response_format: { type: 'json_object' },
+      messages: [
+        { role: 'system', content: `You write short, gripping original serial stories for groups listening together. Write in natural spoken ${language}. Reply as JSON: {"title": string, "scenes": [{"title": string, "text": string}]} with exactly 6 scenes. Each scene is 3 to 5 sentences, ends on a hook, and the last scene resolves the story. Keep it suitable for all ages; no real people, no copyrighted characters.` },
+        { role: 'user', content: String(idea).slice(0, 400) },
+      ],
+    }),
+  });
+  const d = JSON.parse((await r.json()).choices[0].message.content);
+  const scenes = (d.scenes || []).slice(0, 8).map((s) => ({ title: String(s.title || '').slice(0, 80), text: String(s.text || '').slice(0, 900) })).filter((s) => s.text);
+  if (!scenes.length) throw new Error('The AI returned no story');
+  return { title: String(d.title || 'Untitled').slice(0, 100), scenes, index: 0 };
+}
+
+module.exports = { enabled, parseCues, toVtt, generateSubtitles, writeStory };

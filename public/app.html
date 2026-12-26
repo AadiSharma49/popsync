@@ -15,6 +15,7 @@
   <section id="home" class="screen">
     <div class="home-top">
       <a href="/" class="wordmark"><svg class="mark"><use href="icons.svg#mark" /></svg>Popsync</a>
+      <button id="acctBtn" class="btn sm hidden">Sign in</button>
       <button class="theme-toggle" data-theme-toggle aria-label="Switch light / dark theme">
         <svg class="i sun"><use href="icons.svg#sun" /></svg><svg class="i moon"><use href="icons.svg#moon" /></svg>
       </button>
@@ -115,6 +116,18 @@
       <!-- Side panel -->
       <aside class="panel">
         <div class="panel-scroll">
+          <div id="storyBox" class="block hidden">
+            <div class="block-head"><h3 id="storyTitle"></h3><span id="storyPos" class="hint"></span></div>
+            <h4 id="sceneTitle"></h4>
+            <p id="sceneText"></p>
+            <div class="row">
+              <button id="storyPrev" class="btn sm">Back</button>
+              <button id="storyNext" class="btn sm primary">Next scene</button>
+              <button id="storyVoice" class="btn sm">Read aloud: off</button>
+              <button id="storyEnd" class="btn sm ghost hidden">End story</button>
+            </div>
+          </div>
+
           <!-- Host: choose what to watch -->
           <div id="hostSource" class="block hidden">
             <div class="block-head">
@@ -127,6 +140,8 @@
                 <button data-src="platform">Streaming</button>
                 <button data-src="file">File</button>
                 <button data-src="link">Link</button>
+                <button data-src="library">My library</button>
+                <button data-src="story">AI story</button>
               </div>
 
               <div data-pane="free" class="pane">
@@ -153,6 +168,19 @@
                 </label>
                 <div id="uploadProg" class="hidden"><progress id="uploadBar" max="100" value="0" style="width:100%"></progress><p id="uploadText" class="hint"></p></div>
                 <p class="hint"><b>Upload</b>: the server keeps your movie while the room is open and everyone watches it in their browser or app, with nothing to download. <b>Choose a file</b>: nothing is uploaded, friends pick their own copy.</p>
+              </div>
+
+              <div data-pane="story" class="pane hidden">
+                <input id="storyIdea" maxlength="400" placeholder="An idea, e.g. a haunted train that only appears at 3 AM" />
+                <div class="row"><select id="storyLang"><option>Hindi</option><option>English</option><option>Tamil</option><option>Telugu</option><option>Bengali</option><option>Marathi</option><option>Punjabi</option></select><button id="storyMake" class="btn primary">Write the story</button></div>
+                <p class="hint">The AI writes a short original series in scenes. Everyone follows along together and each device can read it aloud.</p>
+              </div>
+
+              <div data-pane="library" class="pane hidden">
+                <p class="hint">Private to your account. Only you can see or play these, and a room can stream one only while you have it on.</p>
+                <div id="libList"></div>
+                <label class="btn block file-btn"><svg class="i"><use href="icons.svg#download" /></svg>Add a movie to my library<input id="libFile" type="file" accept="video/*,.mkv" /></label>
+                <p id="libInfo" class="hint"></p>
               </div>
 
               <div data-pane="link" class="pane hidden">
@@ -263,6 +291,7 @@
   </div>
 
   <script src="/socket.io/socket.io.js"></script>
+  <script src="account.js"></script>
   <script src="catalog.js"></script>
   <script src="app.js"></script>
 </body>

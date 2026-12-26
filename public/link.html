@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Link a device · Popsync</title>
+  <link rel="stylesheet" href="base.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="auth-card" style="margin:8vh auto">
+    <h2>Link your device</h2>
+    <p id="msg" class="hint">Loading…</p>
+    <div id="host"></div>
+    <button id="go" class="btn primary hidden">Approve this device</button>
+  </div>
+  <script src="account.js"></script>
+  <script>
+    (async () => {
+      const A = window.popsyncAuth;
+      const code = new URLSearchParams(location.search).get('code') || '';
+      const msg = document.getElementById('msg'), go = document.getElementById('go');
+      await A.ready;
+      if (!A.config().auth) return (msg.textContent = 'Accounts are not set up on this server.');
+      const render = async () => {
+        document.getElementById('host').textContent = '';
+        if (!(await A.signedIn())) {
+          msg.textContent = 'Sign in, then approve the code ' + code + ' shown in your app.';
+          go.classList.add('hidden');
+          window.Clerk.mountSignIn(document.getElementById('host'));
+        } else {
+          window.Clerk.unmountSignIn && window.Clerk.unmountSignIn(document.getElementById('host'));
+          msg.textContent = 'Approve the device showing code ' + code + '? Only do this if you started it.';
+          go.classList.remove('hidden');
+        }
+      };
+      go.onclick = async () => {
+        const r = await A.fetch('/api/device/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code }) });
+        const j = await r.json().catch(() => ({}));
+        go.classList.add('hidden');
+        msg.textContent = r.ok ? 'Done. You can go back to the app.' : (j.error || 'Could not approve.');
+      };
+      A.onChange(render);
+      render();
+    })();
+  </script>
+</body>
+</html>

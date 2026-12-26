@@ -1,7 +1,7 @@
 // Popsync Host: the Popsync web app in its own window, plus a second "site" window that is the
 // thing being shared. Because we own that window we can (1) capture only it, with our own
 // picker instead of Chrome's, and (2) press play / pause / seek inside it when a viewer asks.
-const { app, BrowserWindow, desktopCapturer, ipcMain, session, Menu } = require('electron');
+const { app, BrowserWindow, desktopCapturer, ipcMain, session, Menu, shell } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -28,10 +28,13 @@ let lastState = '';
 
 function createMain() {
   Menu.setApplicationMenu(null);
+  // sign-in happens in the user's real browser, never inside the app
+  const openOut = (wc) => wc.setWindowOpenHandler(({ url: u }) => { if (/^https?:/.test(u)) shell.openExternal(u); return { action: 'deny' }; });
   main = new BrowserWindow({
     width: 1100, height: 760, backgroundColor: '#0e0e12', title: 'Popsync Host',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false },
   });
+  openOut(main.webContents);
   main.on('closed', () => { main = null; closeSite(); app.quit(); });
   // Ctrl+Shift+S: back to the server picker
   main.webContents.on('before-input-event', (e, i) => {

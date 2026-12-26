@@ -17,3 +17,4 @@ android/local.properties
 *.keystore
 electron/node_modules/
 electron/dist/
+.data/

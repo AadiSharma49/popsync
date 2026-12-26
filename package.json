@@ -3,12 +3,15 @@
   "version": "0.1.0",
   "description": "Watch movies together on your own phones - synced playback, host controls, chat.",
   "main": "server.js",
-  "engines": { "node": ">=18" },
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js"
   },
   "dependencies": {
+    "@clerk/backend": "^3.41.0",
     "express": "^4.21.2",
     "socket.io": "^4.8.1"
   }
